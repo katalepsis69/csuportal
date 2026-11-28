@@ -6,7 +6,6 @@ export type SubmitInput = {
   sectionSubjectId: string;
   anonymous: boolean;
   comment: string;
-  sentiment: { label: 'positive' | 'neutral' | 'negative'; score: number } | null;
   signaturePoints: { x: number; y: number }[][];
   answers: { question_id: string; rating: number }[];
   payloadHash?: string;
@@ -26,13 +25,6 @@ const SubmitSchema = z.object({
   sectionSubjectId: z.string().uuid(),
   anonymous: z.boolean(),
   comment: z.string().max(2000, 'Comment is too long (max 2,000 characters).'),
-  sentiment: z
-    .object({
-      label: z.enum(['positive', 'neutral', 'negative']),
-      score: z.number(),
-    })
-    .nullable()
-    .optional(),
   signaturePoints: z
     .array(z.array(z.object({ x: z.number(), y: z.number() })))
     .max(200, 'Signature has too many strokes.'),
@@ -62,6 +54,10 @@ const FRIENDLY: Record<string, string> = {
   already_submitted: 'You already submitted an evaluation for this subject.',
   comment_too_long: 'Comment is too long (max 2,000 characters).',
   payload_too_large: 'Draft is too large.',
+  signature_too_large: 'Signature is too large. Please clear and draw a simpler signature.',
+  invalid_answers: 'One or more question ratings are invalid.',
+  duplicate_answers: 'Duplicate ratings were submitted for a question.',
+  incomplete_answers: 'Please rate all active questions.',
 };
 
 async function getClient() {

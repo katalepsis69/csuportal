@@ -26,11 +26,8 @@ export default function SignaturePad({
     if (!ctx) return;
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = getComputedStyle(document.documentElement)
-      .getPropertyValue('--brand')
-      .trim() || 'var(--primary)';
-    ctx.shadowColor = 'rgba(127, 29, 29, 0.4)';
-    ctx.shadowBlur = 8;
+    ctx.strokeStyle =
+      getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#7f1d1d';
     ctx.lineWidth = 2.5;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -113,11 +110,14 @@ export default function SignaturePad({
         <div className="relative z-10 my-auto py-2">
           <canvas
             ref={canvasRef}
+            role="img"
+            aria-label="Signature drawing pad"
             width={600}
             height={120}
             onPointerDown={down}
             onPointerMove={move}
             onPointerUp={up}
+            onPointerCancel={up}
             onPointerLeave={up}
             className="w-full cursor-crosshair touch-none bg-transparent"
             style={{ aspectRatio: '600 / 120' }}

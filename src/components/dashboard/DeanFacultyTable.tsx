@@ -30,10 +30,14 @@ export function DeanFacultyTable({
   faculty,
   semesterId,
   semesterLabel,
+  academicYear = null,
+  term = null,
 }: {
   faculty: DeanFacultyRow[];
   semesterId: string | null;
   semesterLabel: string;
+  academicYear?: string | null;
+  term?: string | null;
 }) {
   const [search, setSearch] = useState('');
   const [flaggedOnly, setFlaggedOnly] = useState(false);
@@ -67,7 +71,7 @@ export function DeanFacultyTable({
                 aria-label="Search faculty name"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="bg-card border border-border text-xs text-foreground pl-8 pr-3 py-1.5 rounded-lg w-56 focus:outline-none focus:border-brand"
+                className="bg-card border border-border text-xs text-foreground pl-8 pr-3 py-1.5 rounded-lg w-56 focus:border-brand"
               />
               <svg
                 className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-2.5"
@@ -119,7 +123,16 @@ export function DeanFacultyTable({
                   <tr
                     key={f.id}
                     onClick={() => setSelected(f)}
-                    className={`transition-colors cursor-pointer ${
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isSelected}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelected(f);
+                      }
+                    }}
+                    className={`transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
                       isSelected ? 'bg-primary/10' : 'hover:bg-muted'
                     }`}
                   >
@@ -176,16 +189,9 @@ export function DeanFacultyTable({
                     </td>
 
                     <td className="py-3.5 px-5 text-right">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelected(f);
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-muted hover:bg-accent text-foreground font-medium text-[11px] transition-colors"
-                      >
+                      <span className="inline-block px-2.5 py-1 rounded-lg bg-muted text-foreground font-medium text-[11px]">
                         {isSelected ? 'Inspecting' : 'View dossier'}
-                      </button>
+                      </span>
                     </td>
                   </tr>
                 );
@@ -209,6 +215,8 @@ export function DeanFacultyTable({
         faculty={selected}
         semesterId={semesterId}
         semesterLabel={semesterLabel}
+        academicYear={academicYear}
+        term={term}
         onClose={() => setSelected(null)}
       />
     </>

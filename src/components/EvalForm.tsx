@@ -51,7 +51,6 @@ export default function EvalForm({
   });
   const [comment, setComment] = useState(draft?.comment ?? '');
   const [sentiment, setSentiment] = useState<SentimentResult | null>(null);
-  const [anonymous, setAnonymous] = useState(draft?.anonymous ?? true);
   const [strokes, setStrokes] = useState<Strokes>([]);
   const [busy, setBusy] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
@@ -95,7 +94,7 @@ export default function EvalForm({
     setError(null);
     const result = await saveDraft({
       sectionSubjectId,
-      anonymous,
+      anonymous: true,
       comment,
       answers: currentAnswers(),
     });
@@ -118,16 +117,15 @@ export default function EvalForm({
       JSON.stringify({
         a: currentAnswers(),
         c: comment.trim(),
-        anon: anonymous,
+        anon: true,
         sig: strokes,
       }),
     );
 
     const result = await submitEvaluation({
       sectionSubjectId,
-      anonymous,
+      anonymous: true,
       comment,
-      sentiment,
       signaturePoints: strokes,
       answers: currentAnswers(),
       payloadHash,
@@ -160,7 +158,7 @@ export default function EvalForm({
   });
 
   const closesLabel = closesAt
-    ? `closes ${new Date(closesAt).toLocaleDateString()}`
+    ? `closes ${new Date(closesAt).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila' })}`
     : null;
 
   return (
@@ -191,15 +189,12 @@ export default function EvalForm({
         </div>
       </div>
 
-      {/* 1. INSTRUCTOR & COURSE HERO CARD (Matching download.htm) */}
-      <section className="bg-white/80 backdrop-blur-xl border border-border rounded-2xl p-6 relative overflow-hidden shadow-xl ">
-        {/* Subtle warm ambient top-right specular gradient */}
-        <div className="absolute -top-24 -right-24 w-80 h-80 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+      {/* 1. INSTRUCTOR & COURSE HERO CARD */}
+      <section className="bg-card border border-border rounded-2xl p-6 relative overflow-hidden shadow-xs">
+          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           {/* Left Faculty Details */}
           <div className="flex items-start gap-4">
-            <div className="w-14 h-14 rounded-xl bg-white border border-primary/35 flex items-center justify-center shrink-0 shadow-md text-primary">
+            <div className="w-14 h-14 rounded-xl bg-card border border-primary/35 flex items-center justify-center shrink-0 shadow-xs text-primary">
               <svg className="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
                 <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
                 <path d="M6 12v5c3 3 9 3 12 0v-5" />
@@ -296,10 +291,10 @@ export default function EvalForm({
                   return (
                     <article
                       key={q.id}
-                      className={`p-5 rounded-2xl bg-white/80 backdrop-blur-xl transition-all shadow-sm space-y-4 ${
+                      className={`p-5 rounded-2xl bg-card transition-all shadow-xs space-y-4 ${
                         isUnanswered
-                          ? 'border-2 border-primary/40 hover:border-primary/60 shadow-primary/10'
-                          : 'border border-border hover:border-border'
+                          ? 'border-2 border-primary/40 hover:border-primary/60'
+                          : 'border border-border'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-3.5">
@@ -308,7 +303,7 @@ export default function EvalForm({
                             className={`w-6 h-6 rounded-full border text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums ${
                               isUnanswered
                                 ? 'bg-primary/20 text-primary border-primary/40'
-                                : 'bg-white text-white border-border'
+                                : 'bg-status-sage/15 text-status-sage border-status-sage/30'
                             }`}
                           >
                             {qIdx + 1}
@@ -330,7 +325,10 @@ export default function EvalForm({
                         questionId={q.id}
                         questionText={q.text}
                         value={ratings[q.id]}
-                        onChange={(r) => setRatings((prev) => ({ ...prev, [q.id]: r }))}
+                        onChange={(r) => {
+                          setDraftSaved(false);
+                          setRatings((prev) => ({ ...prev, [q.id]: r }));
+                        }}
                       />
                     </article>
                   );
@@ -342,7 +340,7 @@ export default function EvalForm({
       </div>
 
       {/* 4. QUALITATIVE FEEDBACK CONTAINER */}
-      <section className="p-6 rounded-2xl bg-white/80 backdrop-blur-xl border border-border shadow-md space-y-4 ">
+      <section className="p-6 rounded-2xl bg-card border border-border shadow-xs space-y-4">
         <div className="space-y-1">
           <h3 className="text-base sm:text-lg font-bold font-display text-foreground">
             Qualitative Remarks &amp; Constructive Feedback
@@ -353,50 +351,41 @@ export default function EvalForm({
         </div>
         <div className="space-y-2">
           <textarea
-            className="w-full bg-white border border-border rounded-xl p-4 text-sm text-foreground placeholder:text-muted-foreground/50 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all shadow-inner leading-relaxed min-h-[110px]"
+            aria-label="Optional comment"
+            className="w-full bg-card border border-border rounded-xl p-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary transition-colors leading-relaxed min-h-[110px]"
             placeholder="Highlight instructional strengths or specific areas where teaching methodology could be enhanced…"
             value={comment}
-            onChange={(e) => setComment(e.target.value)}
+            onChange={(e) => {
+              setDraftSaved(false);
+              setComment(e.target.value);
+            }}
             rows={4}
           />
           <div className="flex items-center justify-between text-xs text-muted-foreground pt-1">
-            <span className="flex items-center gap-1.5 text-status-gold">
+            <span className="flex items-center gap-1.5 text-gold-text">
               {sentiment ? (
                 <>
-                  <span className="h-1.5 w-1.5 rounded-full bg-status-gold animate-pulse" />
-                  <span>Silent sentiment tone: <strong className="capitalize text-foreground">{sentiment.label}</strong></span>
+                  <span className="h-1.5 w-1.5 rounded-full bg-gold" />
+                  <span>Sentiment tone: <strong className="capitalize text-foreground">{sentiment.label}</strong></span>
                 </>
               ) : (
-                <span>Silent sentiment analysis: Positive / Constructive</span>
+                <span>Sentiment is classified as you type; the server&rsquo;s classification is what gets recorded.</span>
               )}
             </span>
-            <span className="tabular-nums text-muted-foreground/70">{comment.length} / 2,000 characters</span>
+            <span className="tabular-nums text-muted-foreground">{comment.length} / 2,000 characters</span>
           </div>
         </div>
       </section>
 
-      {/* 5. VECTOR E-SIGNATURE & ANONYMITY CONTROLS */}
-      <section className="p-6 rounded-2xl bg-white/80 backdrop-blur-xl border border-border shadow-md space-y-5 ">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 className="text-base sm:text-lg font-bold font-display text-foreground">
-              Verification &amp; Attestation
-            </h3>
-            <p className="text-xs text-muted-foreground">
-              Digital cryptographic signature compliant with CSU Academic Evaluation Policy.
-            </p>
-          </div>
-
-          {/* Anonymity Control Toggle */}
-          <label className="inline-flex items-center gap-2 cursor-pointer bg-white px-3.5 py-2 rounded-xl border border-primary/30 select-none">
-            <input
-              type="checkbox"
-              checked={anonymous}
-              onChange={(e) => setAnonymous(e.target.checked)}
-              className="w-4 h-4 rounded text-primary bg-white border-border focus:ring-primary"
-            />
-            <span className="text-xs font-semibold text-foreground">Submit Anonymously</span>
-          </label>
+      {/* 5. VECTOR E-SIGNATURE & ANONYMITY NOTICE */}
+      <section className="p-6 rounded-2xl bg-card border border-border shadow-xs space-y-5">
+        <div>
+          <h3 className="text-base sm:text-lg font-bold font-display text-foreground">
+            Verification &amp; Attestation
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            Your drawn signature is stored as vector strokes and every submission is hashed for verification.
+          </p>
         </div>
 
         {/* Signature Pad Area */}
@@ -405,13 +394,13 @@ export default function EvalForm({
 
           <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 px-1">
             <span className="h-1.5 w-1.5 rounded-full bg-status-sage" />
-            <span>Anonymity enabled: Your name and student ID are decoupled and cryptographically blinded prior to faculty analytics publishing.</span>
+            <span>Comments are stored in a table with no student column, so faculty analytics never see who wrote them.</span>
           </p>
         </div>
       </section>
 
       {/* 6. STICKY ACTION DOCK (Bottom Pinned Bar) */}
-      <aside className="fixed bottom-0 right-0 left-0 md:left-64 z-40 bg-card/95 backdrop-blur-2xl border-t border-border py-3.5 px-6 sm:px-8 shadow-2xl flex items-center justify-between">
+      <aside className="fixed bottom-0 right-0 left-0 md:left-64 z-40 bg-card border-t border-border py-3.5 px-6 sm:px-8 shadow-xs flex items-center justify-between">
         {/* Left Progress Recap */}
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-white border border-primary/30 flex items-center justify-center text-primary font-bold text-xs">

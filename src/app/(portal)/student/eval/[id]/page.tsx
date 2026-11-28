@@ -1,16 +1,24 @@
 import { redirect } from 'next/navigation';
 import EvalForm from '@/components/EvalForm';
+import { DbNotice } from '@/components/DbNotice';
 import { createClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export default async function EvalPage({ params }: { params: Promise<{ id: string }> }) {
   await requireRole('student');
   const { id } = await params;
+  if (!UUID.test(id)) redirect('/student');
   const supabase = await createClient();
 
-  const [{ data: rowData }, { data: questionsData }, { data: draft }] = await Promise.all([
+  const [
+    { data: rowData, error: rowError },
+    { data: questionsData, error: questionsError },
+    { data: draft, error: draftError },
+  ] = await Promise.all([
     supabase.from('student_evals').select('*').eq('section_subject_id', id).maybeSingle(),
     supabase
       .from('questions')
@@ -23,6 +31,16 @@ export default async function EvalPage({ params }: { params: Promise<{ id: strin
       .eq('section_subject_id', id)
       .maybeSingle(),
   ]);
+
+  const loadError = rowError ?? questionsError ?? draftError;
+  if (loadError) {
+    return (
+      <div className="space-y-4 max-w-xl mx-auto">
+        <h1 className="text-xl font-semibold">Faculty Evaluation</h1>
+        <DbNotice detail={loadError.message} />
+      </div>
+    );
+  }
 
   const row = rowData as
     | {

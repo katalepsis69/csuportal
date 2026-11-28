@@ -58,8 +58,17 @@ export default async function VerifyPage({ params }: { params: Promise<{ id: str
     semester_id: row.semester_id,
   });
 
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  const vercelUrl = process.env.VERCEL_URL?.trim();
   const origin =
-    process.env.NEXT_PUBLIC_SITE_URL ?? `https://${process.env.VERCEL_URL ?? 'localhost:3000'}`;
+    siteUrl ||
+    (vercelUrl
+      ? vercelUrl.startsWith('http')
+        ? vercelUrl
+        : vercelUrl.startsWith('localhost')
+          ? `http://${vercelUrl}`
+          : `https://${vercelUrl}`
+      : 'http://localhost:3000');
   const verifyUrl = `${origin}/verify/${row.evaluation_id}`;
   const qrSvg = await QRCode.toString(verifyUrl, { type: 'svg', margin: 1, width: 160 });
 
@@ -94,7 +103,9 @@ export default async function VerifyPage({ params }: { params: Promise<{ id: str
             Submitted
           </p>
           <p className="mt-1 text-sm tabular-nums">
-            {row.submitted_at ? new Date(row.submitted_at).toLocaleString() : '-'}
+            {row.submitted_at
+              ? new Date(row.submitted_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })
+              : '-'}
           </p>
         </div>
       </div>

@@ -24,7 +24,7 @@ const styles = StyleSheet.create({
   footer: { position: 'absolute', bottom: 24, left: 40, right: 40, fontSize: 8, color: '#94a3b8', textAlign: 'center' },
 });
 
-const generated = () => new Date().toLocaleString();
+const generated = () => new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' });
 
 function T({ children }: { children: React.ReactNode }) {
   return <Text>{children}</Text>;

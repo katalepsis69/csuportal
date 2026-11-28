@@ -29,9 +29,7 @@
   --radius: 0.625rem;
 
   /* chart palette: muted, no gradients */
-  --chart-positive: #15803d;
   --chart-neutral: #a1a1aa;
-  --chart-negative: #dc2626;
   --gold: #b58a3c;                /* chart fills / large elements ONLY - never small text */
   --gold-text: #7d5a17;           /* bronze, 5:1 on white - the only gold allowed as text */
   --positive: #15803d;
@@ -44,7 +42,6 @@
   --text-primary: #18181b;
   --text-dim: #52525b;
   --text-muted: #71717a;
-  --text-faint: #a1a1aa;
   --brand: #7f1d1d;
   --brand-text: #7f1d1d;
   --brand-hover: #671717;
@@ -82,7 +79,6 @@
   --color-cream: var(--text-primary);
   --color-cream-dim: var(--text-dim);
   --color-cream-muted: var(--text-muted);
-  --color-cream-faint: var(--text-faint);
   --color-brand: var(--brand);
   --color-brand-text: var(--brand-text);
   --color-brand-hover: var(--brand-hover);
@@ -154,28 +150,6 @@ body {
 
 /* Class contract (kept while page markup migrates to shadcn primitives) */
 @layer components {
-  .page-title {
-    @apply text-[24px] leading-tight font-semibold tracking-tight;
-    font-family: var(--font-display);
-  }
-  .page-subtitle {
-    @apply mb-3 text-sm text-cream-muted;
-  }
-  .panel-title {
-    @apply mb-1 text-base font-semibold;
-    font-family: var(--font-display);
-  }
-  .panel-subtitle {
-    @apply mb-3 text-[13px] text-cream-muted;
-  }
-  .stat-label {
-    @apply mb-1 text-xs font-semibold tracking-[0.06em] text-cream-muted uppercase;
-  }
-  .stat-value {
-    @apply text-2xl leading-none font-semibold tabular-nums;
-    font-family: var(--font-display);
-  }
-
   .btn {
     @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-150 ease-out hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50;
   }
@@ -187,7 +161,7 @@ body {
   }
 
   .input {
-    @apply w-full rounded-xl border border-subtle bg-bg2 px-3.5 py-2.5 text-sm text-cream outline-none transition-colors duration-200 placeholder:text-cream-faint focus:border-brand focus:ring-3 focus:ring-brand/20;
+    @apply w-full rounded-xl border border-subtle bg-bg2 px-3.5 py-2.5 text-sm text-cream outline-none transition-colors duration-200 placeholder:text-muted-foreground focus:border-brand focus:ring-3 focus:ring-brand/20;
   }
   .label {
     @apply mb-2 block text-xs font-semibold tracking-[0.05em] text-cream-muted uppercase;
@@ -197,10 +171,6 @@ body {
     @apply rounded-xl border border-subtle bg-card p-6 transition-colors duration-200;
     box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
   }
-  .card-hover:hover {
-    @apply border-brand/30;
-  }
-
   .table {
     @apply w-full border-collapse;
   }
@@ -214,8 +184,7 @@ body {
   .badge,
   .badge-brand,
   .badge-gold,
-  .badge-positive,
-  .badge-negative {
+  .badge-positive {
     @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold tracking-[0.03em] uppercase;
   }
   .badge-brand {
@@ -226,21 +195,6 @@ body {
   }
   .badge-positive {
     @apply bg-positive/10 text-positive ring-1 ring-positive/30;
-  }
-  .badge-negative {
-    @apply bg-negative/10 text-negative ring-1 ring-negative/30;
-  }
-
-  .chip {
-    @apply rounded-lg border border-subtle bg-bg2 px-2.5 py-1 text-xs font-medium text-cream-muted;
-  }
-
-  .success-banner {
-    @apply rounded-xl border border-positive/40 bg-positive/10 px-4 py-3 text-sm text-positive;
-  }
-
-  .comment-card {
-    @apply rounded-xl border border-subtle bg-bg2 px-4 py-3;
   }
 }
 

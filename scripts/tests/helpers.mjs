@@ -4,6 +4,7 @@
  * created is cleaned up in afterEach/finally.
  */
 import { existsSync, readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 
 for (const line of existsSync('.env.local') ? readFileSync('.env.local', 'utf8').split('\n') : []) {
@@ -94,4 +95,57 @@ export async function pickOpenClass() {
   const open = (data ?? []).filter((r) => isOpen(r.semesters));
   if (!open.length) throw new Error('no open class found — seed first');
   return open[0].id;
+}
+
+/**
+ * Creates a fully throwaway class via the service role: its own semester
+ * (NOT current, so it never touches live dashboards) plus section, subject and
+ * a faculty owner. Options shape the derived open state:
+ *   opensInDays / closesInDays — window offsets from now (defaults -1 / +1)
+ *   override                   — manual_override 'open' | 'closed' | null
+ * The suite no longer depends on the live project's current semester.
+ */
+export async function createOpenClass(opts = {}) {
+  const { opensInDays = -1, closesInDays = 1, override = null } = opts;
+  const ts = Date.now().toString(36);
+  const step = async (label, fn) => {
+    const { data, error } = await fn;
+    if (error) throw new Error(`createOpenClass ${label}: ${error.message}`);
+    return data;
+  };
+
+  // faculty owner: reuse an existing faculty profile, else a bare profile row
+  const { data: fac } = await admin.from('profiles').select('id').eq('role', 'faculty').limit(1).maybeSingle();
+  let facultyId = fac?.id;
+  let profileCreated = false;
+  if (!facultyId) {
+    facultyId = randomUUID();
+    await step('faculty profile', admin.from('profiles').insert({ id: facultyId, role: 'faculty', full_name: 'Loadtest Faculty' }));
+    profileCreated = true;
+  }
+
+  const program = await step('program', admin.from('programs').insert({ code: `LT${ts}`, name: 'Loadtest Program' }).select('id').single());
+  const section = await step('section', admin.from('sections').insert({ program_id: program.id, year_level: 1, name: `LT ${ts}` }).select('id').single());
+  const subject = await step('subject', admin.from('subjects').insert({ code: `LT-${ts}`, name: 'Loadtest Subject' }).select('id').single());
+  const semester = await step('semester', admin.from('semesters').insert({
+    academic_year: `LT-${ts}`, term: 'midyear', is_current: false, is_open: false,
+    manual_override: override,
+    opens_at: new Date(Date.now() + opensInDays * 86_400_000).toISOString(),
+    closes_at: new Date(Date.now() + closesInDays * 86_400_000).toISOString(),
+  }).select('id').single());
+  const ss = await step('section_subject', admin.from('section_subjects').insert({
+    semester_id: semester.id, section_id: section.id, subject_id: subject.id, faculty_id: facultyId,
+  }).select('id').single());
+
+  return { classId: ss.id, semesterId: semester.id, sectionId: section.id, subjectId: subject.id, programId: program.id, facultyId, profileCreated };
+}
+
+/** Deletes a createOpenClass() bundle. Run AFTER cleanupTestStudent (FK order). */
+export async function cleanupOpenClass(h) {
+  await admin.from('section_subjects').delete().eq('id', h.classId);
+  await admin.from('sections').delete().eq('id', h.sectionId);
+  await admin.from('subjects').delete().eq('id', h.subjectId);
+  await admin.from('semesters').delete().eq('id', h.semesterId);
+  await admin.from('programs').delete().eq('id', h.programId);
+  if (h.profileCreated) await admin.from('profiles').delete().eq('id', h.facultyId);
 }

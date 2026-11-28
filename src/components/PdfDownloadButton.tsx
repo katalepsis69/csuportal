@@ -11,16 +11,20 @@ export default function PdfDownloadButton({
   data,
   filename,
   label = 'Download PDF',
+  disabled = false,
 }: {
   type: string;
   data: unknown;
   filename: string;
   label?: string;
+  disabled?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function download() {
     setBusy(true);
+    setError(null);
     try {
       const [{ buildDocument }, { pdf }] = await Promise.all([
         import('@/components/pdf/documents'),
@@ -33,14 +37,24 @@ export default function PdfDownloadButton({
       a.download = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
+    } catch {
+      setError('Could not generate PDF.');
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <button type="button" className="btn-outline px-3 py-1.5 text-xs" onClick={download} disabled={busy}>
-      {busy ? 'Generating…' : label}
-    </button>
+    <div className="inline-flex flex-col items-start gap-1">
+      <button
+        type="button"
+        className="btn-outline px-3 py-1.5 text-xs"
+        onClick={download}
+        disabled={busy || disabled}
+      >
+        {busy ? 'Generating…' : label}
+      </button>
+      {error && <span className="text-[11px] text-negative">{error}</span>}
+    </div>
   );
 }

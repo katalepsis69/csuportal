@@ -1,5 +1,6 @@
 'use server';
 
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 
@@ -143,8 +144,19 @@ export async function registerStudent(input: {
 export async function requestPasswordReset(identifier: string): Promise<{ ok: boolean; error?: string }> {
   const email = await resolveLoginEmail(identifier);
   if (!email) return { ok: false, error: 'No account matches that student ID or email.' };
+
+  const h = await headers();
+  const host = h.get('x-forwarded-host') ?? h.get('host');
+  const proto = h.get('x-forwarded-proto') ?? (host?.startsWith('localhost') ? 'http' : 'https');
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  const origin = siteUrl || (host ? `${proto}://${host}` : '');
+  const redirectTo = origin ? `${origin}/auth/callback?next=/update-password` : undefined;
+
   const supabase = await createClient();
-  const { error } = await supabase.auth.resetPasswordForEmail(email);
+  const { error } = await supabase.auth.resetPasswordForEmail(
+    email,
+    redirectTo ? { redirectTo } : undefined,
+  );
   if (error) {
     return { ok: false, error: error.message };
   }

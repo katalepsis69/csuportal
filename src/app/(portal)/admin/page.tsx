@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/auth';
 import {
-  adminDelete,
   createAssignment,
   createEnrollment,
   createProgram,
@@ -18,6 +17,7 @@ import type { Semester } from '@/lib/types';
 import { semesterIsOpen } from '@/lib/types';
 import { StaffScaffold, IconUsersLine, IconBookLine, IconGearLine, IconChartLine } from '@/components/dashboard/StaffScaffold';
 import { AdminUsersTable, type UserRow } from '@/components/dashboard/AdminUsersTable';
+import { AdminDeleteButton, AdminForm } from '@/components/AdminForm';
 import { DbNotice } from '@/components/DbNotice';
 
 export const dynamic = 'force-dynamic';
@@ -35,18 +35,6 @@ const TABS = [
 
 type Tab = (typeof TABS)[number]['key'];
 
-function Del({ table, id }: { table: string; id: string }) {
-  return (
-    <form action={adminDelete}>
-      <input type="hidden" name="table" value={table} />
-      <input type="hidden" name="id" value={id} />
-      <button type="submit" className="btn-danger">
-        Delete
-      </button>
-    </form>
-  );
-}
-
 export default async function AdminPage({
   searchParams,
 }: {
@@ -59,47 +47,84 @@ export default async function AdminPage({
     : 'users') as Tab;
 
   const supabase = await createClient();
+  const needSections = tab === 'sections' || tab === 'assignments' || tab === 'enrollments';
+  const needPrograms = tab === 'programs' || tab === 'sections';
+  const needSubjects = tab === 'subjects' || tab === 'assignments';
+  const needAssignments = tab === 'assignments' || tab === 'enrollments';
+
   const [
     { data: allProfiles, error: profilesError },
-    { data: semesters },
-    { data: programs },
-    { data: sections },
-    { data: subjects },
-    { data: faculty },
-    { data: students },
-    { data: assignments },
-    { data: questions },
+    { data: semesters, error: semestersError },
+    { count: assignmentCount, error: assignCountError },
+    programsRes,
+    sectionsRes,
+    subjectsRes,
+    assignmentsRes,
+    questionsRes,
+    enrollmentsRes,
   ] = await Promise.all([
     supabase.from('profiles').select('id, full_name, role, student_no, created_at').order('full_name'),
     supabase.from('semesters').select('*').order('academic_year', { ascending: false }),
-    supabase.from('programs').select('*').order('code'),
-    supabase.from('sections').select('*, program:programs(code, name)').order('year_level'),
-    supabase.from('subjects').select('*').order('code'),
-    supabase.from('profiles').select('id, full_name').eq('role', 'faculty').order('full_name'),
-    supabase.from('profiles').select('id, full_name, student_no').eq('role', 'student').order('full_name'),
-    supabase
-      .from('section_subjects')
-      .select(
-        '*, semester:semesters(academic_year, term), section:sections(name), subject:subjects(code, name), faculty:profiles(full_name)',
-      )
-      .order('created_at'),
-    supabase.from('questions').select('*').order('sort_order'),
+    supabase.from('section_subjects').select('id', { count: 'exact', head: true }),
+    needPrograms ? supabase.from('programs').select('*').order('code') : Promise.resolve({ data: null, error: null }),
+    needSections
+      ? supabase.from('sections').select('*, program:programs(code, name)').order('year_level')
+      : Promise.resolve({ data: null, error: null }),
+    needSubjects ? supabase.from('subjects').select('*').order('code') : Promise.resolve({ data: null, error: null }),
+    needAssignments
+      ? supabase
+          .from('section_subjects')
+          .select(
+            '*, semester:semesters(academic_year, term), section:sections(name), subject:subjects(code, name), faculty:profiles(full_name)',
+          )
+          .order('created_at')
+      : Promise.resolve({ data: null, error: null }),
+    tab === 'questions'
+      ? supabase.from('questions').select('*').order('sort_order')
+      : Promise.resolve({ data: null, error: null }),
+    tab === 'enrollments'
+      ? supabase
+          .from('enrollments')
+          .select(
+            'id, student:profiles(full_name, student_no), section_subject:section_subjects(semester:semesters(academic_year, term), section:sections(name), subject:subjects(code, name), faculty:profiles(full_name))',
+          )
+          .order('created_at', { ascending: false })
+          .limit(500)
+      : Promise.resolve({ data: null, error: null }),
   ]);
 
-  if (profilesError) {
+  const loadError =
+    profilesError ??
+    semestersError ??
+    assignCountError ??
+    programsRes.error ??
+    sectionsRes.error ??
+    subjectsRes.error ??
+    assignmentsRes.error ??
+    questionsRes.error ??
+    enrollmentsRes.error;
+
+  if (loadError) {
     return (
       <div className="space-y-4">
         <h1 className="text-2xl font-bold font-display tracking-tight text-foreground">
           Administration &amp; system setup
         </h1>
-        <DbNotice detail={profilesError.message} />
+        <DbNotice detail={loadError.message} />
       </div>
     );
   }
 
+  const programs = programsRes.data;
+  const sections = sectionsRes.data;
+  const subjects = subjectsRes.data;
+  const assignments = assignmentsRes.data;
+  const questions = questionsRes.data;
   const profilesList = (allProfiles ?? []) as UserRow[];
-  const studentCount = profilesList.filter((p) => p.role === 'student').length;
-  const facultyCount = profilesList.filter((p) => p.role === 'faculty').length;
+  const faculty = profilesList.filter((p) => p.role === 'faculty');
+  const students = profilesList.filter((p) => p.role === 'student');
+  const studentCount = students.length;
+  const facultyCount = faculty.length;
   const sems = (semesters ?? []) as unknown as Semester[];
   const secs = (sections ?? []) as unknown as {
     id: string;
@@ -114,6 +139,17 @@ export default async function AdminPage({
     subject: { code: string; name: string } | null;
     faculty: { full_name: string } | null;
   }[];
+  const enrollmentsList = (enrollmentsRes.data ?? []) as unknown as {
+    id: string;
+    student: { full_name: string; student_no: string | null } | null;
+    section_subject: {
+      semester: { academic_year: string; term: string } | null;
+      section: { name: string } | null;
+      subject: { code: string; name: string } | null;
+      faculty: { full_name: string } | null;
+    } | null;
+  }[];
+  const totalAssignments = assignmentCount ?? assigns.length;
 
   const adminMetrics = [
     {
@@ -133,7 +169,7 @@ export default async function AdminPage({
     {
       label: 'Faculty',
       value: String(facultyCount),
-      sublabel: `${assigns.length} class assignment${assigns.length === 1 ? '' : 's'}`,
+      sublabel: `${totalAssignments} class assignment${totalAssignments === 1 ? '' : 's'}`,
       color: 'var(--gold)',
       icon: <IconChartLine className="h-4 w-4" />,
     },
@@ -199,27 +235,32 @@ export default async function AdminPage({
                         {semesterIsOpen(s) ? <span className="badge-positive">Open</span> : <span className="badge-gold">Closed</span>}
                       </td>
                       <td className="td text-xs text-cream-muted">
-                        {s.opens_at ? new Date(s.opens_at).toLocaleDateString() : '—'} →{' '}
-                        {s.closes_at ? new Date(s.closes_at).toLocaleDateString() : '—'}
+                        {s.opens_at
+                          ? new Date(s.opens_at).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila' })
+                          : '—'}{' '}
+                        →{' '}
+                        {s.closes_at
+                          ? new Date(s.closes_at).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila' })
+                          : '—'}
                       </td>
                       <td className="td">
                         <div className="flex items-center gap-2">
                           {!s.is_current && (
-                            <form action={setCurrentSemester}>
+                            <AdminForm action={setCurrentSemester}>
                               <input type="hidden" name="id" value={s.id} />
                               <button type="submit" className="text-xs text-cream-muted hover:underline">
                                 Set current
                               </button>
-                            </form>
+                            </AdminForm>
                           )}
-                          <form action={togglePeriod}>
+                          <AdminForm action={togglePeriod}>
                             <input type="hidden" name="id" value={s.id} />
                             <input type="hidden" name="open" value={(!semesterIsOpen(s)).toString()} />
                             <button type="submit" className="text-xs text-cream-muted hover:underline">
                               {semesterIsOpen(s) ? 'Close' : 'Open'}
                             </button>
-                          </form>
-                          <Del table="semesters" id={s.id} />
+                          </AdminForm>
+                          <AdminDeleteButton table="semesters" id={s.id} />
                         </div>
                       </td>
                     </tr>
@@ -230,31 +271,31 @@ export default async function AdminPage({
 
             <div className="card">
               <h2 className="mb-3 text-sm font-semibold">Add semester</h2>
-              <form action={createSemester} className="grid gap-3 sm:grid-cols-5">
+              <AdminForm action={createSemester} className="grid gap-3 sm:grid-cols-5">
                 <div>
-                  <label className="label">Academic Year</label>
-                  <input name="academic_year" placeholder="2026-2027" className="input" required />
+                  <label className="label" htmlFor="sem-academic-year">Academic Year</label>
+                  <input id="sem-academic-year" name="academic_year" placeholder="2026-2027" className="input" required />
                 </div>
                 <div>
-                  <label className="label">Term</label>
-                  <select name="term" className="input" required>
+                  <label className="label" htmlFor="sem-term">Term</label>
+                  <select id="sem-term" name="term" className="input" required>
                     <option value="1st">1st</option>
                     <option value="2nd">2nd</option>
                     <option value="midyear">Midyear</option>
                   </select>
                 </div>
                 <div>
-                  <label className="label">Opens at</label>
-                  <input type="datetime-local" name="opens_at" className="input" />
+                  <label className="label" htmlFor="sem-opens-at">Opens at</label>
+                  <input id="sem-opens-at" type="datetime-local" name="opens_at" className="input" />
                 </div>
                 <div>
-                  <label className="label">Closes at</label>
-                  <input type="datetime-local" name="closes_at" className="input" />
+                  <label className="label" htmlFor="sem-closes-at">Closes at</label>
+                  <input id="sem-closes-at" type="datetime-local" name="closes_at" className="input" />
                 </div>
                 <div className="flex items-end">
                   <button type="submit" className="btn">Add</button>
                 </div>
-              </form>
+              </AdminForm>
             </div>
           </div>
         )}
@@ -272,24 +313,28 @@ export default async function AdminPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {(programs ?? []).map((p) => (
-                    <tr key={p.id} className="border-b border-subtle">
-                      <td className="td font-medium">{p.code}</td>
-                      <td className="td">{p.name}</td>
-                      <td className="td">
-                        <Del table="programs" id={p.id} />
-                      </td>
-                    </tr>
-                  ))}
+                  {(programs ?? []).length === 0 ? (
+                    <tr><td className="td text-muted-foreground" colSpan={3}>No programs yet — add one below.</td></tr>
+                  ) : (
+                    (programs ?? []).map((p) => (
+                      <tr key={p.id} className="border-b border-subtle">
+                        <td className="td font-medium">{p.code}</td>
+                        <td className="td">{p.name}</td>
+                        <td className="td">
+                          <AdminDeleteButton table="programs" id={p.id} />
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
             <div className="card">
-              <form action={createProgram} className="flex flex-wrap gap-3">
-                <input name="code" placeholder="BSIT" className="input w-28 uppercase" required />
-                <input name="name" placeholder="BS Information Technology" className="input flex-1 min-w-[200px]" required />
+              <AdminForm action={createProgram} className="flex flex-wrap gap-3">
+                <input name="code" placeholder="BSIT" aria-label="Program code" className="input w-28 uppercase" required />
+                <input name="name" placeholder="BS Information Technology" aria-label="Program name" className="input flex-1 min-w-[200px]" required />
                 <button type="submit" className="btn">Add</button>
-              </form>
+              </AdminForm>
             </div>
           </div>
         )}
@@ -308,32 +353,36 @@ export default async function AdminPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {secs.map((s) => (
-                    <tr key={s.id} className="border-b border-subtle">
-                      <td className="td font-medium">{s.program?.code}</td>
-                      <td className="td">{s.year_level}</td>
-                      <td className="td">{s.name}</td>
-                      <td className="td">
-                        <Del table="sections" id={s.id} />
-                      </td>
-                    </tr>
-                  ))}
+                  {secs.length === 0 ? (
+                    <tr><td className="td text-muted-foreground" colSpan={4}>No sections yet — add one below.</td></tr>
+                  ) : (
+                    secs.map((s) => (
+                      <tr key={s.id} className="border-b border-subtle">
+                        <td className="td font-medium">{s.program?.code}</td>
+                        <td className="td">{s.year_level}</td>
+                        <td className="td">{s.name}</td>
+                        <td className="td">
+                          <AdminDeleteButton table="sections" id={s.id} />
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
             <div className="card">
-              <form action={createSection} className="flex flex-wrap gap-3">
-                <select name="program_id" className="input w-48" required>
+              <AdminForm action={createSection} className="flex flex-wrap gap-3">
+                <select name="program_id" aria-label="Program" className="input w-48" required>
                   {(programs ?? []).map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.code}
                     </option>
                   ))}
                 </select>
-                <input name="year_level" type="number" min={1} max={5} defaultValue={1} className="input w-20" required />
-                <input name="name" placeholder="Section name (e.g. A)" className="input w-36" required />
+                <input name="year_level" type="number" min={1} max={5} defaultValue={1} aria-label="Year level" className="input w-20" required />
+                <input name="name" placeholder="Section name (e.g. A)" aria-label="Section name" className="input w-36" required />
                 <button type="submit" className="btn">Add</button>
-              </form>
+              </AdminForm>
             </div>
           </div>
         )}
@@ -351,24 +400,28 @@ export default async function AdminPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {(subjects ?? []).map((s) => (
-                    <tr key={s.id} className="border-b border-subtle">
-                      <td className="td font-medium">{s.code}</td>
-                      <td className="td">{s.name}</td>
-                      <td className="td">
-                        <Del table="subjects" id={s.id} />
-                      </td>
-                    </tr>
-                  ))}
+                  {(subjects ?? []).length === 0 ? (
+                    <tr><td className="td text-muted-foreground" colSpan={3}>No subjects yet — add one below.</td></tr>
+                  ) : (
+                    (subjects ?? []).map((s) => (
+                      <tr key={s.id} className="border-b border-subtle">
+                        <td className="td font-medium">{s.code}</td>
+                        <td className="td">{s.name}</td>
+                        <td className="td">
+                          <AdminDeleteButton table="subjects" id={s.id} />
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
             <div className="card">
-              <form action={createSubject} className="flex flex-wrap gap-3">
-                <input name="code" placeholder="IT101" className="input w-28 uppercase" required />
-                <input name="name" placeholder="Introduction to Computing" className="input flex-1 min-w-[200px]" required />
+              <AdminForm action={createSubject} className="flex flex-wrap gap-3">
+                <input name="code" placeholder="IT101" aria-label="Subject code" className="input w-28 uppercase" required />
+                <input name="name" placeholder="Introduction to Computing" aria-label="Subject name" className="input flex-1 min-w-[200px]" required />
                 <button type="submit" className="btn">Add</button>
-              </form>
+              </AdminForm>
             </div>
           </div>
         )}
@@ -388,48 +441,52 @@ export default async function AdminPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {assigns.map((a) => (
-                    <tr key={a.id} className="border-b border-subtle">
-                      <td className="td">{a.semester?.academic_year} {a.semester?.term}</td>
-                      <td className="td">{a.section?.name}</td>
-                      <td className="td font-medium">{a.subject?.code} — {a.subject?.name}</td>
-                      <td className="td">{a.faculty?.full_name}</td>
-                      <td className="td"><Del table="section_subjects" id={a.id} /></td>
-                    </tr>
-                  ))}
+                  {assigns.length === 0 ? (
+                    <tr><td className="td text-muted-foreground" colSpan={5}>No class assignments yet — assign one below.</td></tr>
+                  ) : (
+                    assigns.map((a) => (
+                      <tr key={a.id} className="border-b border-subtle">
+                        <td className="td">{a.semester?.academic_year} {a.semester?.term}</td>
+                        <td className="td">{a.section?.name}</td>
+                        <td className="td font-medium">{a.subject?.code} — {a.subject?.name}</td>
+                        <td className="td">{a.faculty?.full_name}</td>
+                        <td className="td"><AdminDeleteButton table="section_subjects" id={a.id} /></td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
             <div className="card">
               <h2 className="mb-3 text-sm font-semibold">Assign faculty to subject</h2>
-              <form action={createAssignment} className="grid gap-3 sm:grid-cols-5">
+              <AdminForm action={createAssignment} className="grid gap-3 sm:grid-cols-5">
                 <div>
-                  <label className="label">Semester</label>
-                  <select name="semester_id" className="input" required>
+                  <label className="label" htmlFor="asg-semester">Semester</label>
+                  <select id="asg-semester" name="semester_id" className="input" required>
                     {sems.map((s) => (
                       <option key={s.id} value={s.id}>{s.academic_year} {s.term}</option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="label">Section</label>
-                  <select name="section_id" className="input" required>
+                  <label className="label" htmlFor="asg-section">Section</label>
+                  <select id="asg-section" name="section_id" className="input" required>
                     {secs.map((s) => (
                       <option key={s.id} value={s.id}>{s.program?.code} {s.year_level}-{s.name}</option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="label">Subject</label>
-                  <select name="subject_id" className="input" required>
+                  <label className="label" htmlFor="asg-subject">Subject</label>
+                  <select id="asg-subject" name="subject_id" className="input" required>
                     {(subjects ?? []).map((s) => (
                       <option key={s.id} value={s.id}>{s.code}</option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="label">Faculty</label>
-                  <select name="faculty_id" className="input" required>
+                  <label className="label" htmlFor="asg-faculty">Faculty</label>
+                  <select id="asg-faculty" name="faculty_id" className="input" required>
                     {(faculty ?? []).map((f) => (
                       <option key={f.id} value={f.id}>{f.full_name}</option>
                     ))}
@@ -438,7 +495,7 @@ export default async function AdminPage({
                 <div className="flex items-end">
                   <button type="submit" className="btn">Add</button>
                 </div>
-              </form>
+              </AdminForm>
             </div>
           </div>
         )}
@@ -458,51 +515,55 @@ export default async function AdminPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {(questions ?? []).map((q) => (
-                    <tr key={q.id} className="border-b border-subtle">
-                      <td className="td">{q.sort_order}</td>
-                      <td className="td">
-                        <span className="rounded bg-panel2 px-1.5 py-0.5 text-xs text-cream-muted">
-                          {q.category}
-                        </span>
-                      </td>
-                      <td className="td whitespace-normal">{q.text}</td>
-                      <td className="td">{q.active ? 'Yes' : 'No'}</td>
-                      <td className="td">
-                        <div className="flex items-center gap-2">
-                          <form action={toggleQuestion}>
-                            <input type="hidden" name="id" value={q.id} />
-                            <input type="hidden" name="active" value={(!q.active).toString()} />
-                            <button type="submit" className="text-xs text-cream-muted hover:underline">
-                              {q.active ? 'Deactivate' : 'Activate'}
-                            </button>
-                          </form>
-                          <Del table="questions" id={q.id} />
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                  {(questions ?? []).length === 0 ? (
+                    <tr><td className="td text-muted-foreground" colSpan={5}>No questions yet — add one below.</td></tr>
+                  ) : (
+                    (questions ?? []).map((q) => (
+                      <tr key={q.id} className="border-b border-subtle">
+                        <td className="td">{q.sort_order}</td>
+                        <td className="td">
+                          <span className="rounded bg-panel2 px-1.5 py-0.5 text-xs text-cream-muted">
+                            {q.category}
+                          </span>
+                        </td>
+                        <td className="td whitespace-normal">{q.text}</td>
+                        <td className="td">{q.active ? 'Yes' : 'No'}</td>
+                        <td className="td">
+                          <div className="flex items-center gap-2">
+                            <AdminForm action={toggleQuestion}>
+                              <input type="hidden" name="id" value={q.id} />
+                              <input type="hidden" name="active" value={(!q.active).toString()} />
+                              <button type="submit" className="text-xs text-cream-muted hover:underline">
+                                {q.active ? 'Deactivate' : 'Activate'}
+                              </button>
+                            </AdminForm>
+                            <AdminDeleteButton table="questions" id={q.id} />
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
             <div className="card">
-              <form action={createQuestion} className="grid gap-3 sm:grid-cols-4">
+              <AdminForm action={createQuestion} className="grid gap-3 sm:grid-cols-4">
                 <div>
-                  <label className="label">Category</label>
-                  <input name="category" className="input" placeholder="Teaching" required />
+                  <label className="label" htmlFor="q-category">Category</label>
+                  <input id="q-category" name="category" className="input" placeholder="Teaching" required />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="label">Question</label>
-                  <input name="text" className="input" placeholder="Explains lessons clearly" required />
+                  <label className="label" htmlFor="q-text">Question</label>
+                  <input id="q-text" name="text" className="input" placeholder="Explains lessons clearly" required />
                 </div>
                 <div className="flex items-end gap-2">
                   <div>
-                    <label className="label">Order</label>
-                    <input name="sort_order" type="number" className="input w-16" defaultValue={10} />
+                    <label className="label" htmlFor="q-order">Order</label>
+                    <input id="q-order" name="sort_order" type="number" className="input w-16" defaultValue={10} />
                   </div>
                   <button type="submit" className="btn">Add</button>
                 </div>
-              </form>
+              </AdminForm>
             </div>
           </div>
         )}
@@ -510,12 +571,56 @@ export default async function AdminPage({
         {/* Tab 8: Enrollments */}
         {tab === 'enrollments' && (
           <div className="p-3 sm:p-4 space-y-3">
+            <div className="card overflow-x-auto">
+              <h2 className="mb-3 text-sm font-semibold">Enrollments</h2>
+              <table className="table">
+                <thead>
+                  <tr className="border-b border-subtle">
+                    <th className="th">Student</th>
+                    <th className="th">Semester</th>
+                    <th className="th">Class</th>
+                    <th className="th">Faculty</th>
+                    <th className="th">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {enrollmentsList.length === 0 ? (
+                    <tr>
+                      <td className="td text-muted-foreground" colSpan={5}>
+                        No enrollments yet — enroll a student below.
+                      </td>
+                    </tr>
+                  ) : (
+                    enrollmentsList.map((e) => (
+                      <tr key={e.id} className="border-b border-subtle">
+                        <td className="td font-medium">
+                          {e.student?.full_name ?? '—'}{' '}
+                          {e.student?.student_no ? (
+                            <span className="text-xs text-muted-foreground">({e.student.student_no})</span>
+                          ) : null}
+                        </td>
+                        <td className="td">
+                          {e.section_subject?.semester?.academic_year} {e.section_subject?.semester?.term}
+                        </td>
+                        <td className="td">
+                          {e.section_subject?.subject?.code} · {e.section_subject?.section?.name}
+                        </td>
+                        <td className="td">{e.section_subject?.faculty?.full_name ?? '—'}</td>
+                        <td className="td">
+                          <AdminDeleteButton table="enrollments" id={e.id} />
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
             <div className="card">
               <h2 className="mb-3 text-sm font-semibold">Enroll student in subject</h2>
-              <form action={createEnrollment} className="grid gap-3 sm:grid-cols-3">
+              <AdminForm action={createEnrollment} className="grid gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="label">Student</label>
-                  <select name="student_id" className="input" required>
+                  <label className="label" htmlFor="enr-student">Student</label>
+                  <select id="enr-student" name="student_id" className="input" required>
                     {(students ?? []).map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.full_name} {s.student_no ? `(${s.student_no})` : ''}
@@ -524,8 +629,8 @@ export default async function AdminPage({
                   </select>
                 </div>
                 <div>
-                  <label className="label">Class (semester · section · subject · faculty)</label>
-                  <select name="section_subject_id" className="input" required>
+                  <label className="label" htmlFor="enr-class">Class (semester · section · subject · faculty)</label>
+                  <select id="enr-class" name="section_subject_id" className="input" required>
                     {assigns.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.semester?.academic_year} {a.semester?.term} · {a.section?.name} · {a.subject?.code} · {a.faculty?.full_name}
@@ -536,8 +641,8 @@ export default async function AdminPage({
                 <div className="flex items-end">
                   <button type="submit" className="btn">Enroll</button>
                 </div>
-              </form>
-              <p className="mt-4 text-xs text-cream-faint">
+              </AdminForm>
+              <p className="mt-4 text-xs text-muted-foreground">
                 {secs.length} sections · {assigns.length} classes · {(students ?? []).length} registered students
               </p>
             </div>

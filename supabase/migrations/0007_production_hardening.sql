@@ -6,6 +6,10 @@
 -- 3) evaluation_comments FK columns had no indexes (Postgres does not index FKs).
 
 -- ── public receipt read ──────────────────────────────────────────────────────
+-- The Sept authz branch shipped a same-signature function with a TABLE return
+-- type; create-or-replace cannot change a return type, so drop first.
+
+drop function if exists public.rpc_receipt_for(uuid);
 
 create or replace function public.rpc_receipt_for(p_evaluation_id uuid)
 returns jsonb

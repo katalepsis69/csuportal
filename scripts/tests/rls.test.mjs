@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rest, signIn } from './helpers.mjs';
+import { ANON, URL, rest, signIn } from './helpers.mjs';
 
 test('student sees only their own evaluations', async () => {
   const s = await signIn('student1@cetc.test');
@@ -123,6 +123,46 @@ test('anon may verify a receipt but learns nothing else', async () => {
   assert.ok(!('student_id' in receipt), 'receipt must not expose the student id');
   assert.ok(!('comment' in receipt), 'receipt must not expose comment text');
   assert.ok(!('anonymous' in receipt), 'receipt must not expose the anonymity flag');
+});
+
+test('student cannot promote themselves to admin (column-scoped profile update)', async () => {
+  const s = await signIn('student1@cetc.test');
+  const r = rest(s.token);
+
+  // the attack: a PATCH carrying role must not change the role
+  await r(`/profiles?id=eq.${s.id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ role: 'admin' }),
+  });
+  const { body } = await r(`/profiles?select=role&id=eq.${s.id}`);
+  assert.equal(body[0]?.role, 'student', 'role must not be writable by its owner');
+
+  // legitimate self-service: the granted column still updates
+  const ren = await r(`/profiles?id=eq.${s.id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ full_name: 'Renamed By Self' }),
+  });
+  assert.ok(ren.ok, `full_name update must be allowed, got ${ren.status}`);
+  const { body: after } = await r(`/profiles?select=full_name&id=eq.${s.id}`);
+  assert.equal(after[0]?.full_name, 'Renamed By Self', 'full_name stays owner-writable');
+
+  // restore the seeded name
+  await r(`/profiles?id=eq.${s.id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ full_name: 'Juan Dela Cruz' }),
+  });
+});
+
+test('dean aggregates are gated: students get empty shells and no direct labels', async () => {
+  const s = await signIn('student1@cetc.test');
+  const r = rest(s.token);
+  const dean = await r('/rpc/rpc_dean_overview', { method: 'POST', body: JSON.stringify({}) });
+  assert.deepEqual(dean.body, {}, 'student must not read the dean overview');
+  const trend = await r('/rpc/rpc_semester_trend', { method: 'POST', body: JSON.stringify({}) });
+  assert.deepEqual(trend.body, [], 'student must not read the semester trend');
+  const labels = await r('/comment_labels?select=id&limit=5');
+  assert.ok(!Array.isArray(labels.body) || labels.body.length === 0,
+    'comment_labels must not be readable by students');
 });
 
 test('drafts are student-scoped', async () => {

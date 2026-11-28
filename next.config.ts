@@ -14,7 +14,7 @@ const nextConfig: NextConfig = {
   productionBrowserSourceMaps: false,
   // ponytail: tree-shake heavy client libs, no new deps
   experimental: {
-    optimizePackageImports: ["recharts", "motion", "@react-pdf/renderer"],
+    optimizePackageImports: ["recharts", "@react-pdf/renderer"],
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

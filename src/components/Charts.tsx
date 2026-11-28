@@ -37,7 +37,7 @@ export function SentimentPie({
 
   if (data.length === 0)
     return (
-      <div className="py-8 text-center text-xs text-zinc-400">
+      <div className="py-8 text-center text-xs text-muted-foreground">
         No evaluation sentiment recorded yet
       </div>
     );
@@ -69,7 +69,7 @@ export function SentimentPie({
                 const item = payload[0];
                 const pct = total > 0 ? Math.round(((Number(item.value) || 0) / total) * 100) : 0;
                 return (
-                  <div className="rounded-xl border border-subtle bg-panel/95 backdrop-blur-xl p-2.5 shadow-xl text-xs">
+                  <div className="rounded-xl border border-subtle bg-panel p-2.5 shadow-xs text-xs">
                     <div className="flex items-center gap-2">
                       <span
                         className="h-2 w-2 rounded-full"
@@ -111,11 +111,15 @@ export function AvgBar({
   domainMax?: number;
   height?: number;
 }) {
-  const rows = data.map((d) => ({ name: d.name, value: d.value ?? 0 }));
+  // a null rating means "no data", not zero — filter it out instead of
+  // drawing an empty bar that reads as a recorded 0
+  const rows = data
+    .filter((d) => d.value != null)
+    .map((d) => ({ name: d.name, value: d.value as number }));
 
   if (rows.length === 0)
     return (
-      <div className="py-8 text-center text-xs text-cream-faint">
+      <div className="py-8 text-center text-xs text-muted-foreground">
         No criteria metrics available
       </div>
     );
@@ -128,7 +132,7 @@ export function AvgBar({
 
         <XAxis
           dataKey="name"
-          tick={{ fontSize: 11, fill: 'var(--cream-muted)' }}
+          tick={{ fontSize: 11, fill: 'var(--text-muted)' }}
           axisLine={false}
           tickLine={false}
           interval={0}
@@ -151,7 +155,7 @@ export function AvgBar({
                   <div className="font-semibold text-foreground">{label}</div>
                   <div className="mt-1 flex items-center gap-1.5 text-primary font-bold text-sm">
                     <span className="tabular-nums">{typeof val === 'number' ? val.toFixed(2) : val}</span>
-                    <span className="text-[10px] text-zinc-400 font-normal">/ {domainMax}.00</span>
+                    <span className="text-[10px] text-muted-foreground font-normal">/ {domainMax}.00</span>
                   </div>
                 </div>
               );

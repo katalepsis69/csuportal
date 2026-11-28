@@ -20,6 +20,8 @@ test('lexicon: Tagalog + Taglish', async () => {
 test('lexicon: negation flips polarity', async () => {
   assert.equal((await classifyComment('Hindi magaling magturo si sir'))?.label, 'negative');
   assert.equal((await classifyComment('Hindi mabait ang instructor'))?.label, 'negative');
+  assert.equal((await classifyComment('Not bad at all'))?.label, 'positive');
+  assert.equal((await classifyComment('Hindi mahirap ang exam'))?.label, 'positive');
 });
 
 test('lexicon: multi-word phrases', async () => {

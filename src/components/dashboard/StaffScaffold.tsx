@@ -51,16 +51,6 @@ export function IconSearchLine({ className = 'h-4 w-4' }: { className?: string }
   );
 }
 
-export function IconDotsLine({ className = 'h-5 w-5' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="1" />
-      <circle cx="12" cy="5" r="1" />
-      <circle cx="12" cy="19" r="1" />
-    </svg>
-  );
-}
-
 export function IconGaugeLine({ className = 'h-5 w-5' }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -96,12 +86,14 @@ export function IconSignOutLine({ className = 'h-5 w-5' }: { className?: string 
 // --- Dynamic SVG Sparkline Curve with Area Gradient ---
 export function Sparkline({
   color = 'var(--primary)',
-  points = [12, 18, 14, 22, 19, 28, 25, 30],
+  points = [],
 }: {
   color?: string;
   points?: number[];
 }) {
   const rawId = useId();
+  // no data, no curve: never draw an invented series next to real metrics
+  if (points.length < 2) return null;
   const gradId = `spark-${rawId.replace(/:/g, '')}`;
   const min = Math.min(...points);
   const max = Math.max(...points);
@@ -160,15 +152,9 @@ export function StaffStatCard({
   const color = metric.color ?? 'var(--primary)';
 
   return (
-    <div className="@container rounded-2xl border border-subtle/80 bg-panel/75 backdrop-blur-xl p-5 shadow-beautiful-sm hover:border-brand/40 transition-all duration-300 relative overflow-hidden group ">
-      {/* Specular 1px Top Rim Reflection */}
-      <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />
-
-      {/* Ambient background glow */}
-      <div className="absolute -right-8 -bottom-8 w-28 h-28 rounded-full bg-brand/8 blur-2xl pointer-events-none group-hover:bg-brand/15 transition-colors" />
-
+    <div className="@container rounded-2xl border border-subtle/80 bg-panel p-5 shadow-xs hover:border-brand/40 transition-colors relative overflow-hidden group">
       <div className="flex items-center justify-between relative z-10">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-panel2/80 border border-brand/20 text-brand shadow-sm group-hover:scale-105 transition-transform">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-panel2/80 border border-brand/20 text-brand">
           {metric.icon ?? <IconUsersLine className="h-4 w-4" />}
         </div>
         <Sparkline color={color} points={metric.sparkline} />
@@ -196,7 +182,7 @@ export function StaffStatCard({
           )}
         </div>
         {metric.sublabel && (
-          <p className="mt-1 text-xs text-cream-faint font-medium">{metric.sublabel}</p>
+          <p className="mt-1 text-xs text-muted-foreground font-medium">{metric.sublabel}</p>
         )}
       </div>
     </div>
@@ -226,18 +212,13 @@ export function StaffScaffold({
         <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-cream-muted">
           {breadcrumb.map((crumb, idx) => (
             <React.Fragment key={crumb}>
-              {idx > 0 && <span className="text-cream-faint">/</span>}
+              {idx > 0 && <span className="text-muted-foreground">/</span>}
               <span className={idx === breadcrumb.length - 1 ? 'font-semibold text-cream' : 'text-cream-muted'}>
                 {crumb}
               </span>
             </React.Fragment>
           ))}
         </nav>
-
-        <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-positive/15 px-2.5 py-0.5 text-[10px] font-semibold text-positive border border-positive/25">
-          <span className="h-1.5 w-1.5 rounded-full bg-positive animate-pulse" />
-          Audited & Sealed
-        </span>
       </div>
 
       {/* Action Header Banner */}

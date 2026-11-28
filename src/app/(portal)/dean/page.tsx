@@ -114,7 +114,7 @@ export default async function DeanPage({
               >
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
-                    periodOpen ? 'bg-positive animate-pulse' : 'bg-muted-foreground'
+                    periodOpen ? 'bg-positive' : 'bg-muted-foreground'
                   }`}
                 />
                 {periodOpen ? 'EVALUATION WINDOW OPEN' : 'EVALUATION WINDOW CLOSED'}
@@ -136,8 +136,9 @@ export default async function DeanPage({
             <form method="get" className="flex items-center gap-1.5">
               <select
                 name="sem"
+                aria-label="Select semester"
                 defaultValue={semesterId ?? ''}
-                className="appearance-none bg-card border border-border hover:border-brand/40 text-xs font-medium text-foreground px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-brand transition-colors cursor-pointer"
+                className="appearance-none bg-card border border-border hover:border-brand/40 text-xs font-medium text-foreground px-3.5 py-2.5 rounded-xl focus:border-brand transition-colors cursor-pointer"
               >
                 <option value="">Current semester</option>
                 {semestersList.map((s) => (
@@ -244,7 +245,7 @@ export default async function DeanPage({
                       : 'text-muted-foreground'
                   }`}
                 >
-                  70% quorum {participationPct != null && participationPct >= 70 ? 'met' : 'not met'}
+                  {participationPct != null && participationPct >= 70 ? '70%+ turnout' : 'Under 70% turnout'}
                 </p>
               </div>
 
@@ -356,7 +357,7 @@ export default async function DeanPage({
               <span className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">
                 Review Queue
               </span>
-              {flaggedCount > 0 && <span className="w-2 h-2 rounded-full bg-negative animate-pulse" />}
+              {flaggedCount > 0 && <span className="w-2 h-2 rounded-full bg-negative" />}
             </div>
             <div className="mt-1">
               <span className="font-display font-bold text-3xl text-foreground tracking-tight tabular-nums">
@@ -384,6 +385,8 @@ export default async function DeanPage({
           faculty={facultyRows}
           semesterId={semester?.id ?? null}
           semesterLabel={label}
+          academicYear={semester?.academic_year ?? null}
+          term={semester?.term ?? null}
         />
       </section>
 

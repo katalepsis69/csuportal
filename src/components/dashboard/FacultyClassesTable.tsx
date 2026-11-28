@@ -7,6 +7,7 @@ export type FacultySubjectRow = {
   subject_code: string;
   subject_name: string;
   section_name: string;
+  semester_label?: string;
   evals: number;
   avg_rating: number | null;
 };
@@ -50,7 +51,7 @@ export function FacultyClassesTable({
             aria-label="Search classes"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-xl border border-border bg-card pl-8 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none min-h-[38px]"
+            className="w-full rounded-xl border border-border bg-card pl-8 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary min-h-[38px]"
           />
         </div>
       </div>
@@ -74,6 +75,9 @@ export function FacultyClassesTable({
                   <div className="flex items-center gap-2.5">
                     <span className="font-bold text-foreground text-sm">{c.subject_code}</span>
                     <span className="text-foreground font-medium">{c.subject_name}</span>
+                    {c.semester_label && (
+                      <span className="text-[11px] text-muted-foreground">({c.semester_label})</span>
+                    )}
                   </div>
                 </td>
 

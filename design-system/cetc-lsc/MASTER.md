@@ -24,7 +24,7 @@ from spacing and typography, never from elevation or color.
 | `--muted` | `#F4F4F5` (zinc-100) | wells, hover fills, table row hover |
 | `--foreground` | `#18181B` (zinc-900) | headings, primary text |
 | `--muted-foreground` | `#71717A` (zinc-500) | secondary text (4.8:1 ok) |
-| `--primary` | `<official CSU maroon hex>` | primary buttons, active states, chart highlights, focus rings |
+| `--primary` | placeholder `#7f1d1d` until the official CSU maroon hex is supplied (see globals.css NOTE) | primary buttons, active states, chart highlights, focus rings |
 | `--primary-foreground` | `#FFFFFF` | text on primary (verify 4.5:1+) |
 | `--gold` | `#B58A3C` | **chart fills / large elements only - never small text** (2.8:1 on white, fails) |
 | `--radius` | `0.625rem` | all radii, concentric (outer = inner + padding) |
@@ -80,16 +80,11 @@ look intentional.
 `lucide-react` (already installed). `aria-hidden`, sized via className.
 No emoji as icons.
 
-## Components (shadcn/ui)
+## Components
 
-Use shadcn primitives as generated - Button, Card, Table, Tabs, Dialog,
-Command (cmdk palette), Badge, Form (RHF+zod). Token edits in this file are
-the only theme work.
-
-**Transitional note:** the legacy class contract in `globals.css`
-(`.btn/.card/.table/.badge/...`) is retained while page markup migrates to
-shadcn primitives page by page. It is re-skinned to these tokens - no new
-markup should be written against it.
+Use the `.btn/.card/.table` class contract in `src/app/globals.css` and flat `bg-card` +
+`border-border` + `shadow-xs` Tailwind utilities. Unused shadcn/Radix/cmdk scaffolding was
+removed (`src/components/ui/`). Token edits in `globals.css` are the only theme work.
 
 ## What this file supersedes
 

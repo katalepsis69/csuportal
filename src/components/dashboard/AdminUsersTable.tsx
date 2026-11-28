@@ -70,7 +70,7 @@ export function AdminUsersTable({ users }: { users: UserRow[] }) {
               aria-label="Search accounts"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full rounded-xl border border-border bg-card pl-8 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none min-h-[38px]"
+              className="w-full rounded-xl border border-border bg-card pl-8 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary min-h-[38px]"
             />
           </div>
 
@@ -78,7 +78,7 @@ export function AdminUsersTable({ users }: { users: UserRow[] }) {
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
             aria-label="Filter by role"
-            className="rounded-xl border border-border bg-card px-3 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none cursor-pointer min-h-[38px]"
+            className="rounded-xl border border-border bg-card px-3 py-1.5 text-xs text-foreground focus:border-primary cursor-pointer min-h-[38px]"
           >
             <option value="all">All roles</option>
             <option value="student">Students</option>
@@ -126,7 +126,9 @@ export function AdminUsersTable({ users }: { users: UserRow[] }) {
                 </td>
 
                 <td className="py-3.5 px-5 text-muted-foreground whitespace-nowrap tabular-nums">
-                  {u.created_at ? new Date(u.created_at).toLocaleDateString() : '—'}
+                  {u.created_at
+                    ? new Date(u.created_at).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila' })
+                    : '—'}
                 </td>
               </tr>
             ))}

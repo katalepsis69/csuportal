@@ -175,7 +175,12 @@ export default async function HistoryPage({
               })}
               {rows.length === 0 && detail.per_question.length === 0 && (
                 <tr>
-                  <td className="td text-cream-faint">No data at this level yet</td>
+                  <td
+                    className="td text-muted-foreground"
+                    colSpan={level === 'subjects' || level === 'faculty' ? 4 : 3}
+                  >
+                    No data at this level yet
+                  </td>
                 </tr>
               )}
             </tbody>
@@ -187,19 +192,27 @@ export default async function HistoryPage({
             <h2 className="mb-3 text-sm font-semibold">Per-question averages</h2>
             <table className="table">
               <tbody>
-                {detail.per_question.map((r, i) => (
-                  <tr key={i} className="border-b border-subtle">
-                    <td className="td">
-                      <span className="mr-2 rounded bg-panel2 px-1.5 py-0.5 text-xs text-cream-muted">
-                        {String(r.category)}
-                      </span>
-                      {String(r.text)}
-                    </td>
-                    <td className="td text-right font-medium">
-                      {r.avg_rating != null ? Number(r.avg_rating).toFixed(2) : '—'}
+                {detail.per_question.length === 0 ? (
+                  <tr>
+                    <td className="td text-muted-foreground" colSpan={2}>
+                      No question data for this faculty and term.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  detail.per_question.map((r, i) => (
+                    <tr key={i} className="border-b border-subtle">
+                      <td className="td">
+                        <span className="mr-2 rounded bg-panel2 px-1.5 py-0.5 text-xs text-cream-muted">
+                          {String(r.category)}
+                        </span>
+                        {String(r.text)}
+                      </td>
+                      <td className="td text-right font-medium">
+                        {r.avg_rating != null ? Number(r.avg_rating).toFixed(2) : '—'}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -209,15 +222,15 @@ export default async function HistoryPage({
               {detail.comments.map((r, i) => (
                 <div key={i} className="rounded-md border border-subtle bg-bg2 px-4 py-3">
                   <p className="text-sm text-cream-dim">{String(r.comment)}</p>
-                  <p className="mt-1 text-xs text-cream-faint">
-                    {new Date(String(r.at)).toLocaleDateString()} ·{' '}
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {new Date(String(r.at)).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila' })} ·{' '}
                     <span
                       className={
                         r.label === 'positive'
                           ? 'text-positive'
                           : r.label === 'negative'
                             ? 'text-negative'
-                            : 'text-cream-faint'
+                            : 'text-muted-foreground'
                       }
                     >
                       {String(r.label ?? 'neutral')}
@@ -225,7 +238,7 @@ export default async function HistoryPage({
                   </p>
                 </div>
               ))}
-              {rows.length === 0 && <p className="text-sm text-cream-faint">No comments</p>}
+              {detail.comments.length === 0 && <p className="text-sm text-muted-foreground">No comments</p>}
             </div>
           </div>
         </div>

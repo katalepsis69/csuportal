@@ -26,7 +26,7 @@ export function EvaluationProgressCapsule({
   const isComplete = ratedCount === totalCount && totalCount > 0;
 
   return (
-    <section className="sticky top-3 z-30 bg-card backdrop-blur-xl border border-border rounded-2xl p-4 shadow-xl flex flex-col md:flex-row items-center justify-between gap-4 mb-6 ">
+    <section className="sticky top-3 z-30 bg-card border border-border rounded-2xl p-4 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4 mb-6">
       {/* Progress Info & Percentage */}
       <div className="w-full md:w-5/12 space-y-1.5">
         <div className="flex items-center justify-between text-xs">
@@ -73,7 +73,7 @@ export function EvaluationProgressCapsule({
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium shrink-0 transition-all ${
                 cat.completed
                   ? 'bg-white text-foreground border-status-sage/40 hover:border-status-sage'
-                  : 'bg-white/60 text-muted-foreground border-border hover:border-primary/40 hover:text-white'
+                  : 'bg-white/60 text-muted-foreground border-border hover:border-primary/40 hover:text-primary'
               }`}
             >
               <span
@@ -82,7 +82,7 @@ export function EvaluationProgressCapsule({
                 }`}
               />
               <span className="truncate max-w-[150px]">{cat.name}</span>
-              <span className="text-[10px] text-muted-foreground/60">({cat.count})</span>
+              <span className="text-[10px] text-muted-foreground">({cat.count})</span>
             </a>
           ))}
         </div>

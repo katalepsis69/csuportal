@@ -13,7 +13,7 @@ an empty database renders an empty state. Sample data comes only from the option
 |---|---|
 | App | Next.js 16 App Router, server actions, `force-dynamic` on all authenticated pages (no ISR, no shared HTML cache) |
 | DB + Auth | Supabase free. **RLS is the authorization layer** — `supabase/migrations/0001_rls_and_functions.sql`, hardened in `0003` |
-| Schema | Plain SQL migrations in `supabase/migrations/` (0000 → 0007), applied by script. No ORM |
+| Schema | Plain SQL migrations in `supabase/migrations/` (0000 → 0011), applied by script. No ORM |
 | Data access | supabase-js with the signed-in user's session → every query passes RLS. Aggregates run in `rpc_*` SQL functions |
 | Sentiment | Tagalog/English lexicon (`src/lib/sentiment.ts`) — deterministic, zero network. Computed server-side at submit; the browser tag is display-only |
 | E-signature | Canvas → normalized stroke points as JSON (~1–2 KB), redrawn on PDFs. Never base64 images in the DB |
@@ -44,8 +44,9 @@ an empty database renders an empty state. Sample data comes only from the option
    npm run db:push    # Management API: needs SUPABASE_ACCESS_TOKEN + SUPABASE_PROJECT_REF
    npm run db:apply   # direct Postgres: needs DATABASE_URL (pooler port 6543)
    ```
-   Migration **0007 is required by the current app** (`rpc_receipt_for`, the single-current-
-   semester index, and the corrected `rpc_history` branch order).
+   Migrations **0007 through 0011 are required by the current app** (`rpc_receipt_for`,
+   live reconciliation, column-scoped `profiles`, dean RPC gates, `rpc_public_programs`,
+   `rpc_set_current_semester`, and strict evaluation submission checks).
 4. **Optional demo data** (a handful of users, two semesters, one semester of evaluations):
    ```bash
    node scripts/seed-remote.mjs   # or: npm run db:seed with DATABASE_URL
@@ -99,14 +100,21 @@ k6 run -e VUS=500 k6/submit-load.js    # load gate; run scripts/loadtest-setup.m
 ## Creating real users
 
 Supabase Dashboard → Authentication → Add user, with **user metadata** so the trigger creates
-the matching profile:
+the student profile:
 
 ```json
-{ "role": "student", "full_name": "Juan Dela Cruz", "student_no": "2026-0001" }
+{ "full_name": "Juan Dela Cruz", "student_no": "2026-0001" }
 ```
 
-Roles: `admin` / `dean` / `faculty` / `student` (default). Then Admin → Enrollments to place
-students in classes. Password and email changes happen in Supabase Auth, not in this app.
+The trigger always creates new accounts with role `student` (signup metadata cannot mint staff
+roles). Promote `admin` / `dean` / `faculty` explicitly in SQL:
+
+```sql
+update public.profiles set role = 'faculty' where id = '<user-uuid>';
+```
+
+Then Admin → Enrollments to place students in classes. Password recovery uses the login page's
+"Forgot password?" flow (`/auth/callback?next=/update-password`); email changes happen in Supabase Auth.
 
 ## Free-tier watchlist
 

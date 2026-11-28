@@ -23,11 +23,15 @@ export function FacultyInspectorDrawer({
   faculty,
   semesterId,
   semesterLabel,
+  academicYear = null,
+  term = null,
   onClose,
 }: {
   faculty: DeanFacultyRow | null;
   semesterId: string | null;
   semesterLabel: string;
+  academicYear?: string | null;
+  term?: string | null;
   onClose: () => void;
 }) {
   const [dossier, setDossier] = useState<{ key: string; detail: FacultyDetail } | null>(null);
@@ -220,7 +224,9 @@ export function FacultyInspectorDrawer({
                           {r.label ?? 'neutral'}
                         </span>
                         <span className="text-muted-foreground">
-                          {r.at ? new Date(r.at).toLocaleDateString() : ''}
+                          {r.at
+                            ? new Date(r.at).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila' })
+                            : ''}
                         </span>
                       </div>
                       <p className="text-xs text-foreground leading-relaxed">{r.comment}</p>
@@ -241,9 +247,14 @@ export function FacultyInspectorDrawer({
             filename={`faculty-dossier-${faculty.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`}
             data={pdfData}
             label="Download dossier PDF"
+            disabled={!detail}
           />
           <Link
-            href={`/dean/history`}
+            href={
+              academicYear && term
+                ? `/dean/history?ay=${encodeURIComponent(academicYear)}&term=${encodeURIComponent(term)}&faculty=${encodeURIComponent(faculty.id)}`
+                : '/dean/history'
+            }
             className="block w-full text-center bg-muted hover:bg-accent text-foreground py-2.5 px-4 rounded-xl text-xs font-medium border border-border transition-colors"
           >
             Open full history drill-down

@@ -50,9 +50,12 @@ export type PerQuestion = {
 };
 
 export type PerSubject = {
+  section_subject_id?: string;
   subject_code: string;
   subject_name: string;
   section_name: string;
+  academic_year?: string;
+  term?: Term;
   evals: number;
   avg_rating: number | null;
 };
@@ -85,32 +88,6 @@ export type DeanOverview = {
   faculty: DeanFacultyRow[];
   sentiment: SentimentCounts;
   per_criterion: { category: string; avg_rating: number | null }[];
-};
-
-export type SentimentComment = {
-  comment: string;
-  label: string;
-  sentiment_score: number;
-  faculty_name: string;
-  subject_code: string;
-  submitted_at: string;
-};
-
-export type SentimentReport = {
-  counts: SentimentCounts;
-  comments: SentimentComment[];
-};
-
-export type TrendRow = {
-  semester_id: string;
-  academic_year: string;
-  term: string;
-  is_current: boolean;
-  evals: number;
-  avg_rating: number | null;
-  positive: number;
-  neutral: number;
-  negative: number;
 };
 
 export type HistoryRow = Record<string, string | number | boolean | null>;

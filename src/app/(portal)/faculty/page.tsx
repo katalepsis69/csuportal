@@ -70,6 +70,7 @@ export default async function FacultyPage({
     subject_code: s.subject_code,
     subject_name: s.subject_name,
     section_name: s.section_name,
+    semester_label: !semesterId && s.academic_year && s.term ? `${s.academic_year} ${s.term}` : undefined,
     evals: s.evals,
     avg_rating: s.avg_rating,
   }));
@@ -121,6 +122,7 @@ export default async function FacultyPage({
           <form method="get" className="flex items-center gap-1.5">
             <select
               name="sem"
+              aria-label="Select semester"
               defaultValue={semesterId ?? ''}
               className="rounded-xl border border-border bg-card px-3 py-1.5 text-xs text-foreground focus:border-primary cursor-pointer min-h-[36px]"
             >

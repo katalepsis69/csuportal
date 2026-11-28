@@ -108,7 +108,8 @@ export async function classifyComment(text: string): Promise<SentimentResult | n
     }
     if (negation > 0) {
       negation--;
-      neg++;
+      if (pol > 0) neg++;
+      else pos++;
     } else if (pol > 0) {
       pos++;
     } else {

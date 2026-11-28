@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { FileText, History, LayoutDashboard, Users } from 'lucide-react';
 import { signOut } from '@/lib/actions/auth';
 import type { Role } from '@/lib/auth';
 import {
@@ -32,57 +33,22 @@ const NAV_CONFIG: Record<
       {
         href: '/dean',
         label: 'Overview Dashboard',
-        icon: (
-          <svg className="w-4 h-4 text-primary" viewBox="0 0 256 256" fill="currentColor">
-            <rect x="40" y="40" width="72" height="72" rx="10" opacity="0.2" fill="currentColor" />
-            <rect x="144" y="40" width="72" height="72" rx="10" opacity="0.2" fill="currentColor" />
-            <rect x="40" y="144" width="72" height="72" rx="10" opacity="0.2" fill="currentColor" />
-            <rect x="144" y="144" width="72" height="72" rx="10" fill="currentColor" />
-            <rect x="40" y="40" width="72" height="72" rx="10" stroke="currentColor" strokeWidth="16" fill="none" />
-            <rect x="144" y="40" width="72" height="72" rx="10" stroke="currentColor" strokeWidth="16" fill="none" />
-            <rect x="40" y="144" width="72" height="72" rx="10" stroke="currentColor" strokeWidth="16" fill="none" />
-            <rect x="144" y="144" width="72" height="72" rx="10" stroke="currentColor" strokeWidth="16" fill="none" />
-          </svg>
-        ),
+        icon: <LayoutDashboard className="w-4 h-4" aria-hidden="true" />,
       },
       {
         href: '/dean#roster',
         label: 'Faculty Appraisal',
-        icon: (
-          <svg className="w-4 h-4" viewBox="0 0 256 256" fill="currentColor">
-            <circle cx="128" cy="140" r="40" opacity="0.2" />
-            <path d="M196,216a68,68,0,0,0-136,0" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="16" />
-            <circle cx="128" cy="140" r="40" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="16" />
-            <path d="M197.82,168A52,52,0,0,0,232,216" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="16" />
-            <circle cx="196" cy="108" r="32" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="16" />
-            <path d="M58.18,168A52,52,0,0,0,24,216" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="16" />
-            <circle cx="60" cy="108" r="32" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="16" />
-          </svg>
-        ),
+        icon: <Users className="w-4 h-4" aria-hidden="true" />,
       },
       {
         href: '/reports',
-        label: 'Accreditation Reports',
-        icon: (
-          <svg className="w-4 h-4" viewBox="0 0 256 256" fill="currentColor">
-            <path d="M200,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V48A16,16,0,0,0,200,32Z" opacity="0.2" />
-            <polyline points="152 32 152 88 208 88" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="16" />
-            <line x1="96" y1="136" x2="160" y2="136" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="16" />
-            <line x1="96" y1="168" x2="160" y2="168" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="16" />
-            <path d="M48,192V40a8,8,0,0,1,8-8h96l56,56v104" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="16" />
-          </svg>
-        ),
+        label: 'Reports',
+        icon: <FileText className="w-4 h-4" aria-hidden="true" />,
       },
       {
         href: '/dean/history',
         label: 'Semester History',
-        icon: (
-          <svg className="w-4 h-4" viewBox="0 0 256 256" fill="currentColor">
-            <path d="M208,40H48A8,8,0,0,0,40,48v64c0,72,88,104,88,104s88-32,88-104V48A8,8,0,0,0,208,40Z" opacity="0.2" />
-            <path d="M208,40H48A8,8,0,0,0,40,48v64c0,72,88,104,88,104s88-32,88-104V48A8,8,0,0,0,208,40Z" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="16" />
-            <polyline points="88 120 116 148 168 96" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="16" />
-          </svg>
-        ),
+        icon: <History className="w-4 h-4" aria-hidden="true" />,
       },
     ],
   },
@@ -153,20 +119,85 @@ const NAV_CONFIG: Record<
 
 function useActiveCheck() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const currentTab = searchParams.get('tab');
+
   return (href: string) => {
     if (href.includes('#')) {
-      const [base] = href.split('#');
-      return pathname === base;
+      return false;
     }
     if (href.includes('?')) {
-      return pathname.startsWith(href.split('?')[0]);
+      const [base, query] = href.split('?');
+      const targetTab = new URLSearchParams(query).get('tab');
+      return pathname === base && currentTab === targetTab;
+    }
+    if (pathname === '/admin' && currentTab) {
+      return false;
     }
     return pathname === href || (href !== '/' && pathname.startsWith(href + '/'));
   };
 }
 
-export function RailNav({ role, fullName }: { role: Role; fullName: string }) {
+function NavList({
+  items,
+  variant,
+  onNavigate,
+}: {
+  items: NavItem[];
+  variant: 'mobile' | 'desktop';
+  onNavigate?: () => void;
+}) {
   const isActive = useActiveCheck();
+  return (
+    <>
+      {items.map((item) => {
+        const active = isActive(item.href);
+        if (variant === 'mobile') {
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={onNavigate}
+              className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                active
+                  ? 'bg-primary/10 border border-primary/40 text-foreground font-semibold'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <span className={active ? 'text-primary' : 'text-muted-foreground'}>{item.icon}</span>
+                <span>{item.label}</span>
+              </div>
+              {active && <span className="w-2 h-2 rounded-full bg-primary" />}
+            </Link>
+          );
+        }
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            className={`group flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-xs sm:text-[13px] transition-colors relative ${
+              active
+                ? 'bg-primary/10 border border-primary/30 text-foreground font-semibold'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted border border-transparent'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <div className={`w-2 h-2 rounded-full ${active ? 'bg-primary' : 'bg-transparent'}`} />
+              <span className={active ? 'text-primary' : 'text-muted-foreground group-hover:text-primary transition-colors'}>
+                {item.icon}
+              </span>
+              <span className="tracking-tight">{item.label}</span>
+            </div>
+            {active && <span className="w-1.5 h-1.5 rounded-full bg-primary" />}
+          </Link>
+        );
+      })}
+    </>
+  );
+}
+
+export function RailNav({ role, fullName }: { role: Role; fullName: string }) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const config = NAV_CONFIG[role] || NAV_CONFIG.student;
@@ -191,11 +222,10 @@ export function RailNav({ role, fullName }: { role: Role; fullName: string }) {
   return (
     <>
       {/* ========================================================================= */}
-      {/* 1. MOBILE TOP APP BAR (< md)                                               */}
-      {/* ========================================================================= */}
-      <header className="sticky top-0 z-40 flex items-center justify-between border-b border-border bg-card px-4 py-2.5 backdrop-blur-xl md:hidden">
+      {/* 1. MOBILE TOP APP BAR (< md) */}
+      <header className="sticky top-0 z-40 flex items-center justify-between border-b border-border bg-card px-4 py-2.5 md:hidden">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-white border border-primary/40 flex items-center justify-center p-1.5 shadow-md">
+          <div className="w-8 h-8 rounded-lg bg-card border border-primary/40 flex items-center justify-center p-1.5 shadow-xs">
             <svg viewBox="0 0 48 48" className="w-full h-full text-primary" fill="none" stroke="currentColor" strokeWidth="2.5">
               <polygon points="24,4 42,14 42,34 24,44 6,34 6,14" className="stroke-primary fill-primary/10" />
               <circle cx="24" cy="24" r="4.5" className="fill-primary stroke-none" />
@@ -203,7 +233,7 @@ export function RailNav({ role, fullName }: { role: Role; fullName: string }) {
           </div>
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="font-display font-extrabold text-xs text-white">CSU CETC</span>
+              <span className="font-display font-extrabold text-xs text-foreground">CSU CETC</span>
               <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-primary/20 text-primary border border-primary/30">
                 {config.roleTag}
               </span>
@@ -217,7 +247,7 @@ export function RailNav({ role, fullName }: { role: Role; fullName: string }) {
             type="button"
             onClick={() => setMobileOpen(true)}
             aria-label="Open menu"
-            className="p-1.5 rounded-lg border border-border bg-card text-foreground hover:text-primary"
+            className="p-2 rounded-lg border border-border bg-card text-foreground hover:text-primary"
           >
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
@@ -226,21 +256,19 @@ export function RailNav({ role, fullName }: { role: Role; fullName: string }) {
         </div>
       </header>
 
-      {/* ========================================================================= */}
-      {/* 2. MOBILE SLIDE-OVER DRAWER OVERLAY (< md)                                 */}
-      {/* ========================================================================= */}
+      {/* 2. MOBILE SLIDE-OVER DRAWER OVERLAY (< md) */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true">
           <div
             onClick={() => setMobileOpen(false)}
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            className="fixed inset-0 bg-black/50"
             aria-hidden="true"
           />
-          <aside className="fixed inset-y-0 left-0 w-72 max-w-[85vw] bg-white border-r border-border p-5 flex flex-col justify-between shadow-2xl overflow-y-auto">
+          <aside className="fixed inset-y-0 left-0 w-72 max-w-[85vw] bg-card border-r border-border p-5 flex flex-col justify-between shadow-xs overflow-y-auto">
             <div>
               <div className="flex items-center justify-between pb-5 border-b border-border">
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-white border border-primary/40 flex items-center justify-center p-1.5 shadow-md">
+                  <div className="w-9 h-9 rounded-xl bg-card border border-primary/40 flex items-center justify-center p-1.5 shadow-xs">
                     <svg viewBox="0 0 48 48" className="w-full h-full text-primary" fill="none" stroke="currentColor" strokeWidth="2.5">
                       <polygon points="24,4 42,14 42,34 24,44 6,34 6,14" className="stroke-primary fill-primary/10" />
                       <circle cx="24" cy="24" r="4.5" className="fill-primary stroke-none" />
@@ -248,7 +276,7 @@ export function RailNav({ role, fullName }: { role: Role; fullName: string }) {
                   </div>
                   <div>
                     <div className="flex items-center gap-1.5">
-                      <span className="font-display font-extrabold text-xs text-white">CSU CETC</span>
+                      <span className="font-display font-extrabold text-xs text-foreground">CSU CETC</span>
                       <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-primary/20 text-primary border border-primary/30">
                         {config.roleTag}
                       </span>
@@ -259,6 +287,7 @@ export function RailNav({ role, fullName }: { role: Role; fullName: string }) {
                 <button
                   type="button"
                   onClick={() => setMobileOpen(false)}
+                  aria-label="Close menu"
                   className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground"
                 >
                   ✕
@@ -266,39 +295,22 @@ export function RailNav({ role, fullName }: { role: Role; fullName: string }) {
               </div>
 
               <div className="mt-6 space-y-1.5">
-                <div className="px-3 pb-2 text-[10px] tracking-wider text-muted-foreground/60 uppercase font-semibold">
+                <div className="px-3 pb-2 text-[10px] tracking-wider text-muted-foreground uppercase font-semibold">
                   {config.sectionTitle}
                 </div>
-                {config.items.map((item) => {
-                  const active = isActive(item.href);
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                        active
-                          ? 'bg-gradient-to-r from-primary/20 to-transparent border border-primary/40 text-white  font-semibold'
-                          : 'text-muted-foreground hover:text-white hover:bg-muted'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className={active ? 'text-primary' : 'text-muted-foreground'}>{item.icon}</span>
-                        <span>{item.label}</span>
-                      </div>
-                      {active && <span className="w-2 h-2 rounded-full bg-primary shadow-[0_0_8px_var(--primary)]" />}
-                    </Link>
-                  );
-                })}
+                <Suspense fallback={null}>
+                  <NavList items={config.items} variant="mobile" onNavigate={() => setMobileOpen(false)} />
+                </Suspense>
               </div>
             </div>
 
             <div className="pt-4 border-t border-border space-y-3">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-primary/40 to-white border border-primary/50 flex items-center justify-center font-display font-bold text-xs text-white">
+                <div className="w-9 h-9 rounded-lg bg-primary/10 border border-primary/50 flex items-center justify-center font-display font-bold text-xs text-primary">
                   {initials}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h4 className="text-xs font-semibold text-white truncate">{displayName}</h4>
+                  <h4 className="text-xs font-semibold text-foreground truncate">{displayName}</h4>
                   <span className="text-[9px] tracking-wider font-semibold text-primary bg-primary/15 px-1 py-0.5 rounded">
                     {roleSubtitle}
                   </span>
@@ -307,7 +319,7 @@ export function RailNav({ role, fullName }: { role: Role; fullName: string }) {
               <form action={signOut} className="w-full">
                 <button
                   type="submit"
-                  className="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-muted hover:bg-muted text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+                  className="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-muted text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
                 >
                   <IconSignOutLine className="w-4 h-4" />
                   <span>Exit Session</span>
@@ -318,27 +330,24 @@ export function RailNav({ role, fullName }: { role: Role; fullName: string }) {
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* 3. DESKTOP PERMANENT W-64 FROSTED SIDEBAR (Matching Reference HTML)         */}
-      {/* ========================================================================= */}
-      <aside className="hidden md:flex w-64 flex-shrink-0 bg-card backdrop-blur-xl border-r border-border flex-col justify-between fixed top-0 left-0 bottom-0 z-30 transition-all">
+      {/* 3. DESKTOP PERMANENT W-64 SIDEBAR */}
+      <aside className="hidden md:flex w-64 flex-shrink-0 bg-card border-r border-border flex-col justify-between fixed top-0 left-0 bottom-0 z-30">
         {/* Top Brand Area */}
         <div className="p-5">
           {/* Logo & College Heading */}
           <Link href="/" className="flex items-center gap-3.5 pb-6 border-b border-border group">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-zinc-50 to-white border border-border flex items-center justify-center p-2 relative shadow-lg group-hover:border-primary/40 transition-colors">
+            <div className="w-10 h-10 rounded-xl bg-card border border-border flex items-center justify-center p-2 relative shadow-xs group-hover:border-primary/40 transition-colors">
               <svg viewBox="0 0 48 48" className="w-full h-full text-primary" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <polygon points="24,4 42,14 42,34 24,44 6,34 6,14" className="stroke-primary fill-primary/10" />
-                <line x1="24" y1="4" x2="24" y2="44" stroke="#EDEDED" strokeWidth="1.8" />
-                <line x1="6" y1="14" x2="42" y2="34" stroke="#EDEDED" strokeWidth="1.8" />
-                <line x1="6" y1="34" x2="42" y2="14" stroke="#EDEDED" strokeWidth="1.8" />
+                <line x1="24" y1="4" x2="24" y2="44" stroke="currentColor" strokeOpacity="0.25" strokeWidth="1.8" />
+                <line x1="6" y1="14" x2="42" y2="34" stroke="currentColor" strokeOpacity="0.25" strokeWidth="1.8" />
+                <line x1="6" y1="34" x2="42" y2="14" stroke="currentColor" strokeOpacity="0.25" strokeWidth="1.8" />
                 <circle cx="24" cy="24" r="4.5" className="fill-primary stroke-none" />
               </svg>
-              <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-primary border-2 border-white" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="font-display font-extrabold text-sm tracking-tight text-white">CSU CETC</span>
+                <span className="font-display font-extrabold text-sm tracking-tight text-foreground">CSU CETC</span>
                 <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-primary/20 text-primary border border-primary/30">
                   {config.roleTag}
                 </span>
@@ -349,46 +358,25 @@ export function RailNav({ role, fullName }: { role: Role; fullName: string }) {
 
           {/* Navigation Links Group */}
           <div className="mt-6 space-y-1.5">
-            <div className="px-3 pb-2 text-[10px] tracking-wider text-muted-foreground/60 uppercase font-semibold">
+            <div className="px-3 pb-2 text-[10px] tracking-wider text-muted-foreground uppercase font-semibold">
               {config.sectionTitle}
             </div>
 
-            {config.items.map((item) => {
-              const active = isActive(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`group flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-xs sm:text-[13px] transition-all duration-200 relative ${
-                    active
-                      ? 'bg-gradient-to-r from-primary/15 to-transparent border border-primary/30 text-white  font-semibold'
-                      : 'text-muted-foreground hover:text-white hover:bg-muted border border-transparent'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <div className={`w-2 h-2 rounded-full ${active ? 'bg-primary shadow-[0_0_8px_var(--primary)]' : 'bg-transparent'}`} />
-                    <span className={active ? 'text-primary' : 'text-muted-foreground group-hover:text-primary transition-colors'}>
-                      {item.icon}
-                    </span>
-                    <span className="tracking-tight">{item.label}</span>
-                  </div>
-
-                  {active && <span className="w-1.5 h-1.5 rounded-full bg-primary" />}
-                </Link>
-              );
-            })}
+            <Suspense fallback={null}>
+              <NavList items={config.items} variant="desktop" />
+            </Suspense>
           </div>
         </div>
 
-        {/* Bottom Profile Card & Theme Toggle */}
+        {/* Bottom Profile Card */}
         <div className="p-4 border-t border-border bg-card">
           <div className="flex items-center justify-between mb-3.5">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-primary/40 to-white border border-primary/50 flex items-center justify-center font-display font-bold text-xs text-white shadow-md tracking-wider">
+              <div className="w-9 h-9 rounded-lg bg-primary/10 border border-primary/50 flex items-center justify-center font-display font-bold text-xs text-primary tracking-wider">
                 {initials}
               </div>
               <div className="min-w-0">
-                <h4 className="text-xs font-semibold text-white truncate">{displayName}</h4>
+                <h4 className="text-xs font-semibold text-foreground truncate">{displayName}</h4>
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <span className="text-[9px] tracking-wider font-semibold text-primary bg-primary/15 px-1 py-0.2 rounded">
                     {roleSubtitle}

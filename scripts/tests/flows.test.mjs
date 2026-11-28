@@ -7,17 +7,19 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   admin,
+  cleanupOpenClass,
   cleanupTestStudent,
+  createOpenClass,
   createTestStudent,
-  pickOpenClass,
   rest,
   signIn,
 } from './helpers.mjs';
 
 test('full evaluation flow: draft, submit with hash, dedupe, persistence', async () => {
-  // ── setup: throwaway student enrolled in one open class ──
+  // ── setup: throwaway student enrolled in one throwaway OPEN class ──
   const student = await createTestStudent();
-  const classId = await pickOpenClass();
+  const cls = await createOpenClass();
+  const classId = cls.classId;
   try {
     const { error: enrollErr } = await admin
       .from('enrollments')
@@ -134,9 +136,57 @@ test('full evaluation flow: draft, submit with hash, dedupe, persistence', async
     assert.equal(count, answers.length, 'all answers must persist');
 
     const dash = await r('/rpc/rpc_student_dashboard', { method: 'POST', body: JSON.stringify({}) });
-    const row = dash.body.subjects.find((x) => x.section_subject_id === classId);
-    assert.equal(row?.completed, true, 'dashboard must show the eval as completed');
+    // the throwaway semester is deliberately not current, so the eval shows up
+    // in the dashboard's past-semester aggregate rather than the subject list
+    const past = dash.body.past.find((x) => x.semester_id === cls.semesterId);
+    assert.equal(past?.completed, 1, 'dashboard must count the eval as completed');
+    assert.equal(past?.total, 1, 'dashboard must count the class total');
   } finally {
     await cleanupTestStudent(student.id);
+    await cleanupOpenClass(cls);
+  }
+});
+
+test('concurrent double-submit loses the race to a friendly already_submitted', async () => {
+  const student = await createTestStudent();
+  const cls = await createOpenClass();
+  try {
+    const { error: enrollErr } = await admin
+      .from('enrollments')
+      .insert({ student_id: student.id, section_subject_id: cls.classId });
+    assert.ok(!enrollErr, `enroll failed: ${enrollErr?.message}`);
+
+    const { data: questions } = await admin
+      .from('questions')
+      .select('id')
+      .eq('active', true)
+      .order('sort_order');
+    const answers = (questions ?? []).map((q) => ({ question_id: q.id, rating: 4 }));
+
+    const s = await signIn(student.email, student.password);
+    const payload = {
+      p_section_subject_id: cls.classId,
+      p_anonymous: true,
+      p_comment: '',
+      p_sentiment: 'neutral',
+      p_sentiment_score: 0,
+      p_signature: [[{ x: 0.1, y: 0.5 }]],
+      p_answers: answers,
+    };
+    // both requests pass the count check if they interleave; the unique
+    // constraint is the real guard and must surface as the friendly error
+    const [a, b] = await Promise.all([
+      rest(s.token)('/rpc/rpc_submit_evaluation', { method: 'POST', body: JSON.stringify(payload) }),
+      rest(s.token)('/rpc/rpc_submit_evaluation', { method: 'POST', body: JSON.stringify(payload) }),
+    ]);
+    const outcomes = [a.body, b.body];
+    const winners = outcomes.filter((x) => x?.ok === true);
+    const losers = outcomes.filter((x) => x?.ok === false);
+    assert.equal(winners.length, 1, 'exactly one submit may win');
+    assert.equal(losers[0]?.error, 'already_submitted',
+      `loser must get the friendly error, got ${JSON.stringify(losers[0])}`);
+  } finally {
+    await cleanupTestStudent(student.id);
+    await cleanupOpenClass(cls);
   }
 });
