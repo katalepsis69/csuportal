@@ -70,7 +70,7 @@ export default async function AdminPage({
     requireRole('dean', 'admin'),
     supabase
       .from('profiles')
-      .select('id, full_name, role, student_no, program_id, created_at, program:programs(code)')
+      .select('id, full_name, role, student_no, program_id, avatar_url, created_at, program:programs(code)')
       .order('full_name'),
     getSemesters(),
     supabase.from('section_subjects').select('id', { count: 'exact', head: true }),

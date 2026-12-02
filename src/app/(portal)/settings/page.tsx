@@ -8,6 +8,7 @@ type ProfileDetailRow = {
   full_name: string;
   student_no: string | null;
   year_level: number | null;
+  avatar_url: string | null;
   program: { code: string; name: string } | { code: string; name: string }[] | null;
 };
 
@@ -21,16 +22,11 @@ export default async function SettingsPage() {
     userId
       ? supabase
           .from('profiles')
-          .select('full_name, student_no, year_level, program:programs(code, name)')
+          .select('full_name, student_no, year_level, avatar_url, program:programs(code, name)')
           .eq('id', userId)
           .maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
-
-  const email =
-    profile.email ??
-    (await supabase.auth.getUser()).data.user?.email ??
-    '';
 
   const detail = detailData as ProfileDetailRow | null;
   const prog = Array.isArray(detail?.program) ? detail?.program[0] : detail?.program;
@@ -46,16 +42,18 @@ export default async function SettingsPage() {
           Settings
         </h1>
         <p className="mt-1 text-xs sm:text-sm text-zinc-600">
-          Manage your profile details, device notifications, and portal password.
+          Manage your profile photo, display name, device notifications, and portal password.
         </p>
       </div>
 
       <SettingsClient
         profile={{
+          id: profile.id,
           fullName: detail?.full_name ?? profile.full_name,
-          email,
+          email: profile.email ?? '',
           role: profile.role,
           studentNo: detail?.student_no ?? profile.student_no,
+          avatarUrl: detail?.avatar_url ?? profile.avatar_url,
           programLabel,
           yearLevel: detail?.year_level ?? null,
         }}

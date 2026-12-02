@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   IconBell,
+  IconCheck,
   IconCheckCircle,
   IconEye,
   IconEyeSlash,
@@ -11,7 +12,9 @@ import {
   IconUser,
   IconWarningCircle,
 } from '@/components/icons';
-import { updateDisplayName } from '@/lib/actions/auth';
+import { UserAvatar } from '@/components/UserAvatar';
+import { updateAvatarUrl, updateDisplayName } from '@/lib/actions/auth';
+import { formatYearLevel, resizeAvatarToBlob } from '@/lib/avatar';
 import {
   DEFAULT_PREFS,
   ensureNotificationWorker,
@@ -23,10 +26,12 @@ import {
 import type { Role } from '@/lib/auth';
 
 type SettingsProfile = {
+  id: string;
   fullName: string;
   email: string;
   role: Role;
   studentNo: string | null;
+  avatarUrl: string | null;
   programLabel: string | null;
   yearLevel: number | null;
 };
@@ -47,11 +52,37 @@ const ROLE_BADGE_TONE: Record<Role, string> = {
 
 const subscribeEmpty = () => () => {};
 
+function StatusAlert({ msg }: { msg: { type: 'ok' | 'err'; text: string } | null }) {
+  if (!msg) return null;
+  return (
+    <p
+      role={msg.type === 'err' ? 'alert' : 'status'}
+      className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
+        msg.type === 'err'
+          ? 'border-negative/40 bg-negative/10 text-negative'
+          : 'border-tint-sage-border bg-tint-sage text-positive'
+      }`}
+    >
+      {msg.type === 'err' ? (
+        <IconWarningCircle className="h-4 w-4 shrink-0" />
+      ) : (
+        <IconCheckCircle className="h-4 w-4 shrink-0" />
+      )}
+      <span>{msg.text}</span>
+    </p>
+  );
+}
+
 export function SettingsClient({ profile }: { profile: SettingsProfile }) {
   const router = useRouter();
   const hydrated = useSyncExternalStore(subscribeEmpty, () => true, () => false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Profile form state
+  // Avatar & profile form state
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(profile.avatarUrl);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarMsg, setAvatarMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
   const [fullName, setFullName] = useState(profile.fullName);
   const [nameBusy, setNameBusy] = useState(false);
   const [nameMsg, setNameMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -62,11 +93,12 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
   const [notifMsg, setNotifMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [notifBusy, setNotifBusy] = useState(false);
 
-  // Password form state
+  // Password & session security state
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [pwBusy, setPwBusy] = useState(false);
+  const [signOutOthersBusy, setSignOutOthersBusy] = useState(false);
   const [pwMsg, setPwMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const supported = hydrated && 'Notification' in window;
@@ -75,8 +107,91 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
     : 'unsupported';
   const prefs = prefsOverride ?? (hydrated ? readNotificationPrefs() : DEFAULT_PREFS);
 
+  const yearLabel = formatYearLevel(profile.yearLevel);
+  const trimmedName = fullName.trim();
+  const nameDirty = trimmedName.length > 0 && trimmedName !== profile.fullName;
+  const passwordsMatch = confirm.length > 0 && password === confirm;
+  const passwordMismatch = confirm.length > 0 && password !== confirm;
+
+  async function handleAvatarSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    if (!file || avatarBusy) return;
+
+    setAvatarBusy(true);
+    setAvatarMsg(null);
+    try {
+      const { blob, contentType, ext } = await resizeAvatarToBlob(file);
+      const { createClient } = await import('@/lib/supabase/client');
+      const supabase = createClient();
+
+      const fileName = `avatar-${Date.now()}.${ext}`;
+      const path = `${profile.id}/${fileName}`;
+      const { error: uploadErr } = await supabase.storage
+        .from('avatars')
+        .upload(path, blob, { contentType, cacheControl: '3600', upsert: true });
+
+      if (uploadErr) {
+        setAvatarMsg({ type: 'err', text: uploadErr.message || 'Could not upload photo.' });
+        return;
+      }
+
+      const {
+        data: { publicUrl },
+      } = supabase.storage.from('avatars').getPublicUrl(path);
+
+      const res = await updateAvatarUrl(publicUrl);
+      if (!res.ok) {
+        setAvatarMsg({ type: 'err', text: res.error ?? 'Could not save profile photo.' });
+        return;
+      }
+
+      // Remove older avatar files in the user's folder so storage stays tidy.
+      const { data: existingFiles } = await supabase.storage.from('avatars').list(profile.id);
+      const stale = (existingFiles ?? [])
+        .map((f) => f.name)
+        .filter((name) => name !== fileName)
+        .map((name) => `${profile.id}/${name}`);
+      if (stale.length > 0) {
+        await supabase.storage.from('avatars').remove(stale);
+      }
+
+      setAvatarUrl(publicUrl);
+      setAvatarMsg({ type: 'ok', text: 'Profile photo updated.' });
+      router.refresh();
+    } catch (err: unknown) {
+      setAvatarMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Could not update profile photo.',
+      });
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function handleRemoveAvatar() {
+    if (!avatarUrl || avatarBusy) return;
+    setAvatarBusy(true);
+    setAvatarMsg(null);
+    try {
+      const res = await updateAvatarUrl(null);
+      if (!res.ok) {
+        setAvatarMsg({ type: 'err', text: res.error ?? 'Could not remove profile photo.' });
+        return;
+      }
+      setAvatarUrl(null);
+      setAvatarMsg({ type: 'ok', text: 'Profile photo removed.' });
+      router.refresh();
+    } catch {
+      setAvatarMsg({ type: 'err', text: 'Could not remove profile photo.' });
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
   async function handleSaveName(e: React.FormEvent) {
     e.preventDefault();
+    if (!nameDirty) return;
     setNameBusy(true);
     setNameMsg(null);
     const res = await updateDisplayName(fullName);
@@ -196,6 +311,26 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
     }
   }
 
+  async function handleSignOutOtherDevices() {
+    if (signOutOthersBusy) return;
+    setSignOutOthersBusy(true);
+    setPwMsg(null);
+    try {
+      const { createClient } = await import('@/lib/supabase/client');
+      const supabase = createClient();
+      const { error } = await supabase.auth.signOut({ scope: 'others' });
+      if (error) {
+        setPwMsg({ type: 'err', text: error.message });
+      } else {
+        setPwMsg({ type: 'ok', text: 'Signed out of all other browsers and devices.' });
+      }
+    } catch {
+      setPwMsg({ type: 'err', text: 'Unable to sign out other sessions right now.' });
+    } finally {
+      setSignOutOthersBusy(false);
+    }
+  }
+
   const permissionStatus =
     permission === 'granted' && prefs.enabled
       ? { label: 'Active on this device', tone: 'bg-tint-sage text-positive border-tint-sage-border' }
@@ -216,7 +351,7 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
             </div>
             <div>
               <h2 className="text-base font-semibold text-foreground">Profile &amp; Account</h2>
-              <p className="text-xs text-zinc-600">Your portal identity and academic record.</p>
+              <p className="text-xs text-zinc-600">Your portal photo, name, and record.</p>
             </div>
           </div>
           <span
@@ -226,6 +361,53 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
           >
             {ROLE_LABELS[profile.role]}
           </span>
+        </div>
+
+        {/* Profile photo uploader */}
+        <div className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
+          <div className="flex flex-wrap items-center gap-4">
+            <UserAvatar
+              name={trimmedName || profile.fullName}
+              avatarUrl={avatarUrl}
+              size={64}
+              className="h-16 w-16 rounded-xl border border-tint-maroon-border bg-tint-maroon text-lg font-bold text-primary"
+            />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <p className="text-sm font-semibold text-foreground">Profile photo</p>
+              <p className="text-xs text-zinc-600">
+                JPG, PNG, or WebP. Automatically cropped square for your portal sidebar.
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  onChange={handleAvatarSelect}
+                  aria-label="Choose profile photo file"
+                  className="sr-only"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={avatarBusy}
+                  className="btn-outline min-h-11 px-3.5 py-2 text-xs"
+                >
+                  {avatarBusy ? 'Uploading…' : avatarUrl ? 'Change photo' : 'Upload photo'}
+                </button>
+                {avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveAvatar}
+                    disabled={avatarBusy}
+                    className="min-h-11 rounded-lg border border-transparent px-3 py-2 text-xs font-medium text-negative hover:bg-negative/10 disabled:opacity-50"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+          <StatusAlert msg={avatarMsg} />
         </div>
 
         <form onSubmit={handleSaveName} className="space-y-4">
@@ -244,50 +426,34 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
             />
           </div>
 
-          {nameMsg && (
-            <p
-              role={nameMsg.type === 'err' ? 'alert' : 'status'}
-              className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
-                nameMsg.type === 'err'
-                  ? 'border-negative/40 bg-negative/10 text-negative'
-                  : 'border-tint-sage-border bg-tint-sage text-positive'
-              }`}
-            >
-              {nameMsg.type === 'err' ? (
-                <IconWarningCircle className="h-4 w-4 shrink-0" />
-              ) : (
-                <IconCheckCircle className="h-4 w-4 shrink-0" />
-              )}
-              <span>{nameMsg.text}</span>
-            </p>
-          )}
+          <StatusAlert msg={nameMsg} />
 
-          <button type="submit" className="btn" disabled={nameBusy || fullName.trim() === profile.fullName}>
+          <button type="submit" className="btn" disabled={nameBusy || !nameDirty}>
             {nameBusy ? 'Saving…' : 'Save name'}
           </button>
         </form>
 
         <dl className="divide-y divide-border rounded-xl border border-border bg-background/60 px-4 text-xs">
           <div className="flex items-center justify-between gap-4 py-3">
-            <dt className="font-medium text-zinc-600">Email address</dt>
-            <dd className="truncate font-medium text-foreground">{profile.email || 'Not on file'}</dd>
+            <dt className="shrink-0 font-medium text-zinc-600">Email address</dt>
+            <dd className="min-w-0 truncate font-medium text-foreground">{profile.email || 'Not on file'}</dd>
           </div>
           {profile.studentNo && (
             <div className="flex items-center justify-between gap-4 py-3">
-              <dt className="font-medium text-zinc-600">Student ID</dt>
+              <dt className="shrink-0 font-medium text-zinc-600">Student ID</dt>
               <dd className="font-semibold text-foreground tabular-nums">{profile.studentNo}</dd>
             </div>
           )}
           {profile.programLabel && (
             <div className="flex items-center justify-between gap-4 py-3">
-              <dt className="font-medium text-zinc-600">Degree program</dt>
-              <dd className="text-right font-medium text-foreground">{profile.programLabel}</dd>
+              <dt className="shrink-0 font-medium text-zinc-600">Degree program</dt>
+              <dd className="min-w-0 text-right font-medium text-foreground">{profile.programLabel}</dd>
             </div>
           )}
-          {profile.yearLevel && (
+          {yearLabel && (
             <div className="flex items-center justify-between gap-4 py-3">
-              <dt className="font-medium text-zinc-600">Year level</dt>
-              <dd className="font-medium text-foreground tabular-nums">{profile.yearLevel}</dd>
+              <dt className="shrink-0 font-medium text-zinc-600">Year level</dt>
+              <dd className="font-medium text-foreground">{yearLabel}</dd>
             </div>
           )}
         </dl>
@@ -317,7 +483,7 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
 
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-background/60 p-3.5">
-            <div>
+            <div className="min-w-0">
               <p className="text-sm font-semibold text-foreground">Enable alerts on this device</p>
               <p className="text-xs text-zinc-600">
                 Uses your browser notification permission and installed service worker.
@@ -328,8 +494,8 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
               role="switch"
               aria-checked={prefs.enabled && permission === 'granted'}
               onClick={handleToggleEnabled}
-              disabled={notifBusy || permission === 'unsupported'}
-              className={`min-h-11 shrink-0 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors ${
+              disabled={notifBusy || permission === 'unsupported' || permission === 'denied'}
+              className={`min-h-11 shrink-0 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors disabled:opacity-50 ${
                 prefs.enabled && permission === 'granted'
                   ? 'border-tint-sage-border bg-tint-sage text-positive'
                   : 'border-border bg-card text-foreground hover:border-primary/40'
@@ -347,7 +513,7 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
               type="checkbox"
               checked={prefs.windowOpen}
               onChange={() => handleToggleSubPref('windowOpen')}
-              className="h-4 w-4 accent-primary"
+              className="h-4 w-4 shrink-0 accent-primary"
             />
           </label>
 
@@ -359,31 +525,15 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
               type="checkbox"
               checked={prefs.deadlineSoon}
               onChange={() => handleToggleSubPref('deadlineSoon')}
-              className="h-4 w-4 accent-primary"
+              className="h-4 w-4 shrink-0 accent-primary"
             />
           </label>
         </div>
 
-        {notifMsg && (
-          <p
-            role={notifMsg.type === 'err' ? 'alert' : 'status'}
-            className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
-              notifMsg.type === 'err'
-                ? 'border-negative/40 bg-negative/10 text-negative'
-                : 'border-tint-sage-border bg-tint-sage text-positive'
-            }`}
-          >
-            {notifMsg.type === 'err' ? (
-              <IconWarningCircle className="h-4 w-4 shrink-0" />
-            ) : (
-              <IconCheckCircle className="h-4 w-4 shrink-0" />
-            )}
-            <span>{notifMsg.text}</span>
-          </p>
-        )}
+        <StatusAlert msg={notifMsg} />
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {permission === 'granted' ? (
+        {permission === 'granted' ? (
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={handleTestNotification}
@@ -392,17 +542,12 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
             >
               {notifBusy ? 'Sending…' : 'Send test notification'}
             </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleEnableNotifications}
-              disabled={notifBusy || permission === 'unsupported'}
-              className="btn"
-            >
-              {notifBusy ? 'Requesting…' : 'Allow browser notifications'}
-            </button>
-          )}
-        </div>
+          </div>
+        ) : permission === 'denied' ? (
+          <p className="rounded-lg border border-border bg-background/60 px-3 py-2 text-xs text-zinc-600">
+            Browser notifications are blocked for this site. Open your browser site settings and allow notifications to turn them on.
+          </p>
+        ) : null}
 
         <p className="text-[11px] leading-relaxed text-zinc-600">
           On iPhone or Android, add this portal to your Home Screen or allow notifications in your
@@ -412,16 +557,26 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
 
       {/* 3. Password & Security */}
       <section className="card space-y-5 lg:col-span-2">
-        <div className="flex items-center gap-3 border-b border-border pb-4">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-tint-slate-border bg-tint-slate text-slate-text">
-            <IconLock className="h-5 w-5" />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-tint-slate-border bg-tint-slate text-slate-text">
+              <IconLock className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-foreground">Password &amp; Security</h2>
+              <p className="text-xs text-zinc-600">
+                Update your portal password or end sessions on other browsers.
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-base font-semibold text-foreground">Password &amp; Security</h2>
-            <p className="text-xs text-zinc-600">
-              Update your portal password. Choose at least 8 characters.
-            </p>
-          </div>
+          <span
+            className={`inline-flex items-center gap-1 text-xs ${
+              password.length >= 8 ? 'font-medium text-positive' : 'text-zinc-600'
+            }`}
+          >
+            <IconCheck className="h-3.5 w-3.5 shrink-0" />
+            <span>8+ characters</span>
+          </span>
         </div>
 
         <form onSubmit={handleChangePassword} className="grid gap-4 sm:grid-cols-2 lg:max-w-2xl">
@@ -444,7 +599,7 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
               <button
                 type="button"
                 onClick={() => setShowPw((v) => !v)}
-                aria-label={showPw ? 'Hide password' : 'Show password'}
+                aria-label={showPw ? 'Hide passwords' : 'Show passwords'}
                 className="absolute right-0.5 top-1/2 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-lg text-zinc-600 hover:text-foreground"
               >
                 {showPw ? <IconEyeSlash className="h-4 w-4" /> : <IconEye className="h-4 w-4" />}
@@ -459,37 +614,43 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
             <input
               id="settings-confirm-pw"
               type={showPw ? 'text' : 'password'}
-              className="input"
+              className={`input ${
+                passwordMismatch ? 'border-negative focus:border-negative focus:ring-negative/25' : ''
+              }`}
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               minLength={8}
               required
+              aria-invalid={passwordMismatch}
+              aria-describedby={confirm.length > 0 ? 'settings-pw-match' : undefined}
               autoComplete="new-password"
               placeholder="Re-enter password"
             />
+            {confirm.length > 0 && (
+              <p
+                id="settings-pw-match"
+                className={`mt-1.5 text-xs ${passwordsMatch ? 'text-positive' : 'text-negative'}`}
+              >
+                {passwordsMatch ? 'Passwords match.' : 'Passwords do not match.'}
+              </p>
+            )}
           </div>
 
-          {pwMsg && (
-            <p
-              role={pwMsg.type === 'err' ? 'alert' : 'status'}
-              className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs sm:col-span-2 ${
-                pwMsg.type === 'err'
-                  ? 'border-negative/40 bg-negative/10 text-negative'
-                  : 'border-tint-sage-border bg-tint-sage text-positive'
-              }`}
-            >
-              {pwMsg.type === 'err' ? (
-                <IconWarningCircle className="h-4 w-4 shrink-0" />
-              ) : (
-                <IconCheckCircle className="h-4 w-4 shrink-0" />
-              )}
-              <span>{pwMsg.text}</span>
-            </p>
-          )}
-
           <div className="sm:col-span-2">
+            <StatusAlert msg={pwMsg} />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
             <button type="submit" className="btn" disabled={pwBusy}>
               {pwBusy ? 'Updating…' : 'Update password'}
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOutOtherDevices}
+              disabled={signOutOthersBusy}
+              className="btn-outline"
+            >
+              {signOutOthersBusy ? 'Signing out…' : 'Sign out other devices'}
             </button>
           </div>
         </form>

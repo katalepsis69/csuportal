@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { formatAuthRateLimitError, prepareStudentSignupWithAdmin } from '@/lib/auth-signup';
+import { isOwnedAvatarUrl } from '@/lib/avatar';
 
 export async function signOut() {
   const supabase = await createClient();
@@ -58,26 +60,11 @@ export async function prepareStudentSignup(input: {
   email: string;
   password: string;
 }): Promise<{ ok: boolean; error?: string; email?: string; resendOnly?: boolean }> {
-  const fullName = input.fullName.trim();
-  const studentNo = input.studentNo.trim();
-  const email = input.email.trim().toLowerCase();
-  const password = input.password;
-
-  if (!fullName) return { ok: false, error: 'Please enter your name.' };
-  if (!/^\d{7}$/.test(studentNo)) {
+  if (!/^\d{7}$/.test(input.studentNo.trim())) {
     return {
       ok: false,
       error: 'Enter your 7-digit Student ID (2-digit year + 5 digits, e.g. 2312345).',
     };
-  }
-  if (!email) {
-    return { ok: false, error: 'An email address is required for verification and password resets.' };
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return { ok: false, error: 'Please enter a valid email address.' };
-  }
-  if (!password || password.length < 8) {
-    return { ok: false, error: 'Password must be at least 8 characters.' };
   }
 
   const admin = await getServiceAdmin();
@@ -85,28 +72,7 @@ export async function prepareStudentSignup(input: {
     return { ok: false, error: 'Authentication service not configured.' };
   }
 
-  const { data: existing } = await admin
-    .from('profiles')
-    .select('id')
-    .ilike('student_no', studentNo)
-    .maybeSingle();
-
-  if (existing) {
-    const { data: existingUser } = await admin.auth.admin.getUserById(existing.id);
-    const confirmed = Boolean(existingUser?.user?.email_confirmed_at);
-    const sameEmail = existingUser?.user?.email?.toLowerCase() === email;
-
-    if (confirmed) {
-      return { ok: false, error: 'This Student ID is already registered. Please sign in.' };
-    }
-    if (sameEmail) {
-      return { ok: true, email, resendOnly: true };
-    }
-    // User restarted signup with a corrected email before verifying OTP; remove stale unconfirmed record.
-    await admin.auth.admin.deleteUser(existing.id);
-  }
-
-  return { ok: true, email, resendOnly: false };
+  return prepareStudentSignupWithAdmin(admin, input);
 }
 
 /** Saves program_id and year_level onto the newly verified student profile. */
@@ -169,7 +135,7 @@ export async function requestPasswordReset(
     redirectTo ? { redirectTo } : undefined,
   );
   if (error) {
-    return { ok: false, error: error.message };
+    return { ok: false, error: formatAuthRateLimitError(error.message, 'recovery') };
   }
   return { ok: true, email };
 }
@@ -192,6 +158,43 @@ export async function updateDisplayName(fullName: string): Promise<{ ok: boolean
     .eq('id', user.id);
 
   if (error) return { ok: false, error: error.message };
+
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
+/** Updates or clears the signed-in user's own avatar_url (owner-scoped Storage URL only). */
+export async function updateAvatarUrl(
+  avatarUrl: string | null,
+): Promise<{ ok: boolean; error?: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, error: 'Your session has expired. Sign in again.' };
+
+  if (avatarUrl !== null) {
+    const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+    if (!isOwnedAvatarUrl(avatarUrl, user.id, baseUrl)) {
+      return { ok: false, error: 'Invalid profile photo location.' };
+    }
+  }
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({ avatar_url: avatarUrl })
+    .eq('id', user.id);
+
+  if (error) return { ok: false, error: error.message };
+
+  if (avatarUrl === null) {
+    const { data: files } = await supabase.storage.from('avatars').list(user.id);
+    if (files?.length) {
+      await supabase.storage
+        .from('avatars')
+        .remove(files.map((f) => `${user.id}/${f.name}`));
+    }
+  }
 
   revalidatePath('/', 'layout');
   return { ok: true };

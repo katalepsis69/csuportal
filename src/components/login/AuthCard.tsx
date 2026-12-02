@@ -16,6 +16,11 @@ import {
   requestPasswordReset,
   resolveLoginEmail,
 } from '@/lib/actions/auth';
+import {
+  formatAuthRateLimitError,
+  isRateLimitError,
+  parseCooldownSeconds,
+} from '@/lib/auth-signup';
 
 export type PortalType = 'student' | 'staff';
 type FormMode = 'login' | 'signup' | 'forgot';
@@ -68,6 +73,15 @@ export function AuthCard({
   const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resendBusy, setResendBusy] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
 
   useEffect(() => {
     if (portal !== 'student') return;
@@ -134,7 +148,7 @@ export function AuthCard({
   const isNameValid = name.trim().length > 0;
 
   async function handleResendCode() {
-    if (!verifiedEmail || resendBusy || busy) return;
+    if (!verifiedEmail || resendBusy || busy || resendCooldown > 0) return;
     setResendBusy(true);
     setError(null);
     setSuccess(null);
@@ -148,16 +162,23 @@ export function AuthCard({
           email: verifiedEmail,
         });
         if (resendErr) {
-          setError(resendErr.message);
+          if (isRateLimitError(resendErr.message)) {
+            setResendCooldown(parseCooldownSeconds(resendErr.message, 60));
+          }
+          setError(formatAuthRateLimitError(resendErr.message, 'resend'));
           return;
         }
       } else if (mode === 'forgot') {
         const resetRes = await requestPasswordReset(verifiedEmail);
         if (!resetRes.ok) {
+          if (resetRes.error && isRateLimitError(resetRes.error)) {
+            setResendCooldown(parseCooldownSeconds(resetRes.error, 60));
+          }
           setError(resetRes.error ?? 'Unable to resend reset code.');
           return;
         }
       }
+      setResendCooldown(15);
       setSuccess(`A new 6-digit code was sent to ${verifiedEmail}.`);
     } catch {
       setError('Unable to resend code right now. Try again shortly.');
@@ -229,7 +250,20 @@ export function AuthCard({
               email: prep.email,
             });
             if (resendErr) {
-              setError(resendErr.message);
+              if (isRateLimitError(resendErr.message)) {
+                const wait = parseCooldownSeconds(resendErr.message, 60);
+                setVerifiedEmail(prep.email);
+                setOtpCode('');
+                setTouched({});
+                setResendCooldown(wait);
+                setSignupStep(3);
+                setSuccess(
+                  `A verification code was already sent to ${prep.email}. Enter the 6-digit code from your inbox, or wait ${wait} seconds to request a new one.`,
+                );
+                setBusy(false);
+                return;
+              }
+              setError(formatAuthRateLimitError(resendErr.message, 'resend'));
               setBusy(false);
               return;
             }
@@ -248,7 +282,10 @@ export function AuthCard({
             });
 
             if (signUpErr) {
-              setError(signUpErr.message);
+              if (isRateLimitError(signUpErr.message)) {
+                setResendCooldown(parseCooldownSeconds(signUpErr.message, 60));
+              }
+              setError(formatAuthRateLimitError(signUpErr.message, 'signup'));
               setBusy(false);
               return;
             }
@@ -262,6 +299,7 @@ export function AuthCard({
           setVerifiedEmail(prep.email);
           setOtpCode('');
           setTouched({});
+          setResendCooldown(15);
           setSignupStep(3);
           setSuccess(`We sent a 6-digit verification code to ${prep.email}.`);
           setBusy(false);
@@ -317,6 +355,9 @@ export function AuthCard({
 
           const resetRes = await requestPasswordReset(identifier);
           if (!resetRes.ok || !resetRes.email) {
+            if (resetRes.error && isRateLimitError(resetRes.error)) {
+              setResendCooldown(parseCooldownSeconds(resetRes.error, 60));
+            }
             setError(resetRes.error ?? 'Unable to send reset code.');
             setBusy(false);
             return;
@@ -326,6 +367,7 @@ export function AuthCard({
           setOtpCode('');
           setPassword('');
           setTouched({});
+          setResendCooldown(15);
           setForgotStep(2);
           setSuccess(`We sent a 6-digit reset code to ${resetRes.email}.`);
           setBusy(false);
@@ -720,10 +762,14 @@ export function AuthCard({
               <button
                 type="button"
                 onClick={handleResendCode}
-                disabled={resendBusy || busy}
+                disabled={resendBusy || busy || resendCooldown > 0}
                 className="rounded-md px-1.5 py-0.5 text-xs font-medium text-primary underline-offset-4 hover:underline disabled:opacity-60"
               >
-                {resendBusy ? 'Sending…' : 'Resend code'}
+                {resendBusy
+                  ? 'Sending…'
+                  : resendCooldown > 0
+                  ? `Resend in ${resendCooldown}s`
+                  : 'Resend code'}
               </button>
             </div>
             <input

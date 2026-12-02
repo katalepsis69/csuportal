@@ -4,6 +4,7 @@ import React, { useActionState, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { IconSearchLine } from '@/components/dashboard/StaffScaffold';
 import { IconX } from '@/components/icons';
+import { UserAvatar } from '@/components/UserAvatar';
 import {
   deleteUserAccount,
   updateUserAccount,
@@ -23,6 +24,7 @@ export type UserRow = {
   role: 'student' | 'faculty' | 'dean' | 'admin';
   student_no?: string | null;
   program_id?: string | null;
+  avatar_url?: string | null;
   created_at?: string | null;
   program?: { code: string } | { code: string }[] | null;
 };
@@ -30,18 +32,6 @@ export type UserRow = {
 function getProgramCode(u: UserRow): string | null {
   const prog = Array.isArray(u.program) ? u.program[0] : u.program;
   return prog?.code ?? null;
-}
-
-function getInitials(name: string) {
-  return (
-    name
-      .split(' ')
-      .map((w) => w[0])
-      .filter(Boolean)
-      .slice(0, 2)
-      .join('')
-      .toUpperCase() || 'U'
-  );
 }
 
 function getRoleBadge(role: UserRow['role']) {
@@ -190,9 +180,12 @@ function EditAccountDrawer({
       <aside className="fixed top-0 right-0 bottom-0 z-50 w-full sm:w-[440px] bg-card border-l border-border flex flex-col drawer-shadow overflow-y-auto">
         <div className="p-6 border-b border-border flex items-start justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground text-sm font-bold">
-              {getInitials(user.full_name)}
-            </div>
+            <UserAvatar
+              name={user.full_name}
+              avatarUrl={user.avatar_url}
+              size={44}
+              className="h-11 w-11 rounded-xl bg-primary text-primary-foreground text-sm font-bold"
+            />
             <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Edit account
@@ -403,9 +396,12 @@ export function AdminUsersTable({
               <tr key={u.id} className="hover:bg-muted transition-colors">
                 <td className="py-3.5 px-5 whitespace-nowrap">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-card border border-border text-xs font-bold text-primary">
-                      {getInitials(u.full_name)}
-                    </div>
+                    <UserAvatar
+                      name={u.full_name}
+                      avatarUrl={u.avatar_url}
+                      size={32}
+                      className="h-8 w-8 rounded-lg bg-card border border-border text-xs font-bold text-primary"
+                    />
                     <span className="font-semibold text-foreground text-sm">{u.full_name}</span>
                   </div>
                 </td>

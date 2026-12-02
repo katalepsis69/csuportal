@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { signOut } from '@/lib/actions/auth';
 import { isPlainPrimaryClick, isStudentTabHref } from '@/components/StudentPortalTabs';
+import { UserAvatar } from '@/components/UserAvatar';
 import type { Role } from '@/lib/auth';
 import {
   IconBookLine,
@@ -231,7 +232,15 @@ const ROLE_SURFACE_TONE: Record<Role, string> = {
   admin: 'bg-tint-gold border-tint-gold-border',
 };
 
-export function RailNav({ role, fullName }: { role: Role; fullName: string }) {
+export function RailNav({
+  role,
+  fullName,
+  avatarUrl,
+}: {
+  role: Role;
+  fullName: string;
+  avatarUrl?: string | null;
+}) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const onSettings = pathname === '/settings';
@@ -248,14 +257,6 @@ export function RailNav({ role, fullName }: { role: Role; fullName: string }) {
   const config = NAV_CONFIG[role] || NAV_CONFIG.student;
   const roleTone = ROLE_BADGE_TONE[role] ?? ROLE_BADGE_TONE.student;
   const surfaceTone = ROLE_SURFACE_TONE[role] ?? ROLE_SURFACE_TONE.student;
-  const initials =
-    fullName
-      .split(/\s+/)
-      .map((w) => w[0])
-      .filter(Boolean)
-      .slice(0, 2)
-      .join('')
-      .toUpperCase() || 'CU';
 
   const roleSubtitle = {
     dean: 'Dean',
@@ -368,9 +369,12 @@ export function RailNav({ role, fullName }: { role: Role; fullName: string }) {
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-tint-maroon border border-tint-maroon-border flex items-center justify-center font-display font-bold text-xs text-primary shrink-0">
-                    {initials}
-                  </div>
+                  <UserAvatar
+                    name={displayName}
+                    avatarUrl={avatarUrl}
+                    size={36}
+                    className="w-9 h-9 rounded-lg bg-tint-maroon border border-tint-maroon-border font-bold text-xs text-primary"
+                  />
                   <div className="min-w-0">
                     <h4 className="text-xs font-semibold text-foreground truncate">{displayName}</h4>
                     <span className={`text-[9px] tracking-wider font-semibold px-1.5 py-0.5 rounded border inline-block mt-0.5 ${roleTone}`}>
@@ -445,9 +449,12 @@ export function RailNav({ role, fullName }: { role: Role; fullName: string }) {
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-tint-maroon border border-tint-maroon-border flex items-center justify-center font-display font-bold text-xs text-primary tracking-wider shrink-0">
-                {initials}
-              </div>
+              <UserAvatar
+                name={displayName}
+                avatarUrl={avatarUrl}
+                size={36}
+                className="w-9 h-9 rounded-lg bg-tint-maroon border border-tint-maroon-border font-bold text-xs text-primary tracking-wider"
+              />
               <div className="min-w-0">
                 <h4 className="text-xs font-semibold text-foreground truncate">{displayName}</h4>
                 <div className="flex items-center gap-1.5 mt-0.5">

@@ -60,8 +60,8 @@ export async function showDeviceNotification(
 
   const payload: NotificationOptions = {
     body,
-    icon: '/csu-cetc-logo.png',
-    badge: '/csu-cetc-logo.png',
+    icon: '/csu-cetc-logo-96.png',
+    badge: '/csu-cetc-logo-96.png',
     tag: opts.tag ?? 'cetc-portal',
     data: { url: opts.url ?? '/student' },
   };
