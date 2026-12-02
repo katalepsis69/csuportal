@@ -404,3 +404,50 @@ export async function updateUserAccount(_prev: AdminActionResult, fd: FormDataLi
     },
   );
 }
+
+export async function deleteUserAccount(_prev: AdminActionResult, fd: FormDataLike) {
+  const currentAdmin = await requireRole('dean', 'admin');
+  const supabase = await adminClient();
+  const id = str(fd, 'id');
+
+  return run(supabase, 'delete_user_account', { id }, async () => {
+    if (!UUID_RE.test(id)) {
+      return { error: { message: 'Invalid user ID.' } };
+    }
+    if (id === currentAdmin.id) {
+      return { error: { message: 'You cannot delete your own account while signed in.' } };
+    }
+
+    const service = await serviceClient();
+    if (!service) {
+      return { error: { message: 'Server provisioning key is not configured.' } };
+    }
+
+    const [evalsRes, loadsRes, enrollsRes] = await Promise.all([
+      service.from('evaluations').select('id', { count: 'exact', head: true }).eq('student_id', id),
+      service.from('section_subjects').select('id', { count: 'exact', head: true }).eq('faculty_id', id),
+      service.from('enrollments').select('id', { count: 'exact', head: true }).eq('student_id', id),
+    ]);
+
+    if ((evalsRes.count ?? 0) > 0) {
+      return { error: { message: 'Cannot delete an account with submitted evaluations.' } };
+    }
+    if ((loadsRes.count ?? 0) > 0 || (enrollsRes.count ?? 0) > 0) {
+      return {
+        error: {
+          message: 'Remove this account’s class assignments or enrollments first before deleting it.',
+        },
+      };
+    }
+
+    const { error: profileErr } = await service.from('profiles').delete().eq('id', id);
+    if (profileErr) return { error: profileErr };
+
+    const { error: authErr } = await service.auth.admin.deleteUser(id);
+    if (authErr && !authErr.message.toLowerCase().includes('not found')) {
+      return { error: authErr };
+    }
+
+    return { error: null };
+  });
+}

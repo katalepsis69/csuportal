@@ -22,7 +22,7 @@ function walk(dir) {
 test('admin actions surface errors and write the audit trail (nothing silent)', () => {
   const src = read('src/lib/actions/admin.ts');
   const actions = src.match(/export async function/g) ?? [];
-  assert.equal(actions.length, 14, 'expected the 14 admin actions');
+  assert.equal(actions.length, 15, 'expected the 15 admin actions');
   const handled = src.match(/return run\(/g) ?? [];
   assert.equal(handled.length, actions.length,
     'every admin action must return run(...) so its DB error is captured and audited');
@@ -247,8 +247,13 @@ test('dead-end and UI regression guards: views, Escape, empty semesters, wrappin
   const usersTable = read('src/components/dashboard/AdminUsersTable.tsx');
   assert.ok(adminPage.includes('createStaffAccount') && usersTable.includes('updateUserRole'),
     'admin directory must expose staff account creation and role adjustment UI');
-  assert.ok(usersTable.includes('updateUserAccount') && usersTable.includes('EditAccountDrawer'),
-    'admin directory must allow editing existing faculty/member accounts (name, program, role, password)');
+  assert.ok(
+    usersTable.includes('updateUserAccount') &&
+      usersTable.includes('EditAccountDrawer') &&
+      usersTable.includes('deleteUserAccount') &&
+      usersTable.includes('DeleteUserButton'),
+    'admin directory must allow editing and deleting existing faculty/member accounts',
+  );
 
   const authCard = read('src/components/login/AuthCard.tsx');
   const authActions = read('src/lib/actions/auth.ts');

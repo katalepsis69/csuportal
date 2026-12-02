@@ -4,7 +4,12 @@ import React, { useActionState, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { IconSearchLine } from '@/components/dashboard/StaffScaffold';
 import { IconX } from '@/components/icons';
-import { updateUserAccount, updateUserRole, type AdminActionResult } from '@/lib/actions/admin';
+import {
+  deleteUserAccount,
+  updateUserAccount,
+  updateUserRole,
+  type AdminActionResult,
+} from '@/lib/actions/admin';
 
 export type ProgramOption = {
   id: string;
@@ -91,6 +96,56 @@ function RoleControl({
       {state?.error && <span className="text-xs text-destructive">{state.error}</span>}
       {state?.ok && !dirty && !pending && (
         <span className="text-xs font-medium text-positive">Saved</span>
+      )}
+    </form>
+  );
+}
+
+function DeleteUserButton({
+  userId,
+  fullName,
+  isSelf,
+}: {
+  userId: string;
+  fullName: string;
+  isSelf: boolean;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [state, formAction, pending] = useActionState(deleteUserAccount, {} as AdminActionResult);
+
+  if (isSelf) return null;
+
+  if (!confirming) {
+    return (
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        aria-label={`Delete ${fullName}`}
+        className="btn-danger min-h-11 px-3 py-1.5 text-xs"
+      >
+        Delete
+      </button>
+    );
+  }
+
+  return (
+    <form action={formAction} className="inline-flex flex-wrap items-center justify-end gap-1.5">
+      <input type="hidden" name="id" value={userId} />
+      <button type="submit" disabled={pending} className="btn-danger min-h-11 px-3 py-1.5 text-xs">
+        {pending ? 'Deleting…' : 'Confirm'}
+      </button>
+      <button
+        type="button"
+        onClick={() => setConfirming(false)}
+        disabled={pending}
+        className="btn-outline min-h-11 px-3 py-1.5 text-xs"
+      >
+        Cancel
+      </button>
+      {state?.error && (
+        <span role="alert" className="text-xs text-destructive whitespace-normal text-left max-w-xs">
+          {state.error}
+        </span>
       )}
     </form>
   );
@@ -340,7 +395,7 @@ export function AdminUsersTable({
               <th className="py-3 px-4 font-semibold">Role</th>
               <th className="py-3 px-4 font-semibold">Change role</th>
               <th className="py-3 px-4 font-semibold">Created</th>
-              <th className="py-3 px-5 font-semibold text-right">Edit</th>
+              <th className="py-3 px-5 font-semibold text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -386,14 +441,21 @@ export function AdminUsersTable({
                 </td>
 
                 <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                  <button
-                    type="button"
-                    onClick={() => setEditingUser(u)}
-                    aria-label={`Edit ${u.full_name}`}
-                    className="btn-outline min-h-11 px-3 py-1.5 text-xs"
-                  >
-                    Edit
-                  </button>
+                  <div className="inline-flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingUser(u)}
+                      aria-label={`Edit ${u.full_name}`}
+                      className="btn-outline min-h-11 px-3 py-1.5 text-xs"
+                    >
+                      Edit
+                    </button>
+                    <DeleteUserButton
+                      userId={u.id}
+                      fullName={u.full_name}
+                      isSelf={u.id === currentUserId}
+                    />
+                  </div>
                 </td>
               </tr>
             ))}
@@ -412,8 +474,8 @@ export function AdminUsersTable({
       </div>
 
       <p className="p-4 px-6 border-t border-border text-[11px] text-muted-foreground">
-        Provision faculty and dean accounts above, or select Edit on any row to update their name,
-        designated program, role, or temporary password.
+        Provision faculty and dean accounts above, or select Edit or Delete on any row to update
+        their details or remove unused accounts.
       </p>
 
       {editingUser && (
