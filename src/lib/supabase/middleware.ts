@@ -29,7 +29,8 @@ export async function refreshSession(request: NextRequest) {
     },
   );
 
-  await supabase.auth.getUser();
+  // Verify JWT locally via cached JWKS (only calls Auth server when token needs refresh).
+  await supabase.auth.getClaims();
 
   return response;
 }

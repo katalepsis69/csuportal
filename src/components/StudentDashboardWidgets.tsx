@@ -1,0 +1,228 @@
+'use client';
+
+import { useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  IconArrowRight,
+  IconBell,
+  IconSealCheck,
+} from '@/components/icons';
+import {
+  ensureNotificationWorker,
+  readNotificationPrefs,
+  showDeviceNotification,
+  writeNotificationPrefs,
+  type NotificationPrefs,
+} from '@/lib/notifications';
+
+const emptySubscribe = () => () => {};
+const RECEIPT_ID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+function useHydrated(): boolean {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+}
+
+export function DeviceRemindersCard() {
+  const hydrated = useHydrated();
+  const [overridePrefs, setOverridePrefs] = useState<NotificationPrefs | null>(null);
+  const [overridePerm, setOverridePerm] = useState<NotificationPermission | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const supported = hydrated && typeof window !== 'undefined' && 'Notification' in window;
+  const permission: NotificationPermission = !supported
+    ? 'default'
+    : (overridePerm ?? Notification.permission);
+  const prefs: NotificationPrefs = !hydrated
+    ? { enabled: false, windowOpen: true, deadlineSoon: true }
+    : (overridePrefs ?? readNotificationPrefs());
+
+  const isActive = supported && permission === 'granted' && prefs.enabled;
+  const isBlocked = supported && permission === 'denied';
+
+  async function enableReminders() {
+    if (!supported || busy) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await ensureNotificationWorker();
+      const result = await Notification.requestPermission();
+      setOverridePerm(result);
+
+      if (result === 'granted') {
+        const next: NotificationPrefs = {
+          enabled: true,
+          windowOpen: true,
+          deadlineSoon: true,
+        };
+        writeNotificationPrefs(next);
+        setOverridePrefs(next);
+        await showDeviceNotification(
+          'Evaluation reminders turned on',
+          'You will be notified here when faculty evaluations open or close soon.',
+          { tag: 'cetc-enabled', url: '/student' },
+        );
+        setFeedback('Reminders are now turned on for this device.');
+      } else {
+        setFeedback('Permission was not allowed. You can change this anytime in your browser settings.');
+      }
+    } catch {
+      setFeedback('Could not turn on reminders right now. Try again in Settings.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
+              isActive
+                ? 'bg-tint-sage text-positive border-tint-sage-border'
+                : 'bg-tint-maroon text-primary border-tint-maroon-border'
+            }`}
+          >
+            <IconBell className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Evaluation reminders</h2>
+            <p className="text-xs text-zinc-600 mt-0.5">
+              {!hydrated
+                ? 'Checking reminder status for this device.'
+                : !supported
+                  ? 'This browser does not support alerts, so check back here for open dates.'
+                  : isActive
+                    ? 'On for this device when you visit during an open evaluation period.'
+                    : isBlocked
+                      ? 'Alerts are blocked for this site in your phone or browser settings.'
+                      : 'Get a friendly alert when evaluations open or only a few days remain.'}
+            </p>
+          </div>
+        </div>
+
+        <span
+          className={`shrink-0 inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+            isActive
+              ? 'border-tint-sage-border bg-tint-sage text-positive'
+              : isBlocked
+                ? 'border-tint-gold-border bg-tint-gold text-gold-text'
+                : 'border-border bg-muted text-zinc-600'
+          }`}
+        >
+          {isActive ? 'On' : isBlocked ? 'Blocked' : 'Off'}
+        </span>
+      </div>
+
+      {feedback && (
+        <p className="rounded-xl border border-border bg-muted/60 px-3 py-2 text-xs text-foreground">
+          {feedback}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2.5 pt-1">
+        {supported && !isActive && !isBlocked && (
+          <button
+            type="button"
+            onClick={enableReminders}
+            disabled={busy}
+            className="btn min-h-11 px-4 py-2 text-xs"
+          >
+            {busy ? 'Turning on...' : 'Turn on reminders'}
+          </button>
+        )}
+        <Link href="/settings" className="btn-outline min-h-11 px-4 py-2 text-xs">
+          {isActive ? 'Manage reminder settings' : 'Notification settings'}
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+export function ReceiptLookupCard({ latestReceiptId }: { latestReceiptId: string | null }) {
+  const router = useRouter();
+  const [value, setValue] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const match = value.trim().match(RECEIPT_ID_RE);
+    if (!match) {
+      setError('Enter the receipt number or link from your completed evaluation.');
+      return;
+    }
+    setError(null);
+    router.push(`/verify/${match[0]}`);
+  }
+
+  return (
+    <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
+      <div className="flex items-start gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-tint-sage-border bg-tint-sage text-positive">
+          <IconSealCheck className="h-5 w-5" />
+        </div>
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">Check a confirmation receipt</h2>
+          <p className="text-xs text-zinc-600 mt-0.5">
+            Paste a receipt number to verify that an evaluation was recorded without showing your answers.
+          </p>
+        </div>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-2.5" noValidate>
+        <div>
+          <label htmlFor="receipt-lookup" className="label">
+            Receipt number
+          </label>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              id="receipt-lookup"
+              type="text"
+              value={value}
+              onChange={(e) => {
+                setValue(e.target.value);
+                if (error) setError(null);
+              }}
+              placeholder="Paste receipt number or link"
+              aria-describedby={error ? 'receipt-lookup-error' : undefined}
+              className="input min-h-11 flex-1"
+            />
+            <button type="submit" className="btn min-h-11 px-4 py-2 text-xs shrink-0">
+              Check receipt
+            </button>
+          </div>
+          {error && (
+            <p id="receipt-lookup-error" className="mt-1.5 text-xs text-destructive font-medium">
+              {error}
+            </p>
+          )}
+        </div>
+      </form>
+
+      <div className="pt-1 border-t border-border/70 flex items-center justify-between gap-2 text-xs">
+        {latestReceiptId ? (
+          <>
+            <span className="text-zinc-600">Latest evaluation receipt ready</span>
+            <Link
+              href={`/verify/${latestReceiptId}`}
+              className="inline-flex min-h-11 items-center gap-1 font-semibold text-primary hover:underline"
+            >
+              Open latest receipt
+              <IconArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </>
+        ) : (
+          <span className="text-zinc-600">
+            Receipt links also appear under My Evaluations once you submit a form.
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}

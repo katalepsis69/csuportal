@@ -1,38 +1,25 @@
 import { notFound } from 'next/navigation';
-import { createClient } from '@supabase/supabase-js';
 import QRCode from 'qrcode';
+import { loadReceiptRecord } from '@/lib/receipt-record';
 import { signReceipt } from '@/lib/receipt';
+import { IconSealCheck } from '@/components/icons';
 
 export const dynamic = 'force-dynamic';
 
-type Receipt = {
-  evaluation_id: string;
-  payload_hash: string | null;
-  submitted_at: string | null;
-  section_subject_id: string;
-  semester_id: string;
-};
+const UUID = /^[0-9a-f-]{36}$/i;
 
 /**
- * Public receipt verification. Reads through rpc_receipt_for (anon role,
- * SECURITY DEFINER) which returns only non-identifying columns — the service
- * role never touches this route. No student identity, no comment text: those
- * columns are not in the function's output.
+ * Public receipt verification. All data access lives in loadReceiptRecord so
+ * this component stays free of inline round trips; the receipt row itself is
+ * memoised because submitted evaluations are immutable.
  */
 export default async function VerifyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
-
-  const { data, error } = await supabase.rpc('rpc_receipt_for', { p_evaluation_id: id });
+  if (!UUID.test(id)) notFound();
 
   // A paused/unreachable project must not turn a receipt link into a 500:
   // say the check could not run instead of implying the receipt is bad.
+  const { row, error } = await loadReceiptRecord(id);
   if (error) {
     return (
       <main className="mx-auto max-w-2xl space-y-4 p-6 sm:p-10">
@@ -48,7 +35,6 @@ export default async function VerifyPage({ params }: { params: Promise<{ id: str
     );
   }
 
-  const row = data as Receipt | null;
   if (!row?.evaluation_id) notFound();
 
   const receipt = await signReceipt({
@@ -74,12 +60,13 @@ export default async function VerifyPage({ params }: { params: Promise<{ id: str
 
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-6 sm:p-10">
-      <div>
-        <p className="text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase">
-          CSU CETC Portal
-        </p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Evaluation receipt</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
+      <div className="space-y-2">
+        <div className="inline-flex items-center gap-2 rounded-full border border-tint-sage-border bg-tint-sage px-3 py-1 text-xs font-semibold text-positive">
+          <IconSealCheck className="h-4 w-4" />
+          <span>CSU CETC · Verified evaluation record</span>
+        </div>
+        <h1 className="text-2xl font-semibold tracking-tight">Evaluation receipt</h1>
+        <p className="text-sm text-zinc-600">
           This receipt is issued from the stored evaluation record and signed with the
           portal&apos;s Ed25519 key. It contains no student identity and no comment text.
         </p>
@@ -90,7 +77,9 @@ export default async function VerifyPage({ params }: { params: Promise<{ id: str
           <p className="text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase">
             Submission hash
           </p>
-          <p className="mt-1 font-mono text-sm break-all">{row.payload_hash ?? 'not recorded'}</p>
+          <p className="mt-1 rounded-lg border border-tint-slate-border bg-tint-slate px-3 py-2 font-mono text-sm text-slate-text break-all">
+            {row.payload_hash ?? 'not recorded'}
+          </p>
         </div>
         <div>
           <p className="text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase">

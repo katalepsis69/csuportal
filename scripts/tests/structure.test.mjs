@@ -22,11 +22,13 @@ function walk(dir) {
 test('admin actions surface errors and write the audit trail (nothing silent)', () => {
   const src = read('src/lib/actions/admin.ts');
   const actions = src.match(/export async function/g) ?? [];
-  assert.equal(actions.length, 11, 'expected the 11 admin actions');
+  assert.equal(actions.length, 14, 'expected the 14 admin actions');
   const handled = src.match(/return run\(/g) ?? [];
   assert.equal(handled.length, actions.length,
     'every admin action must return run(...) so its DB error is captured and audited');
   assert.ok(src.includes("from('admin_audit')"), 'admin mutations must write the audit trail');
+  assert.ok(src.includes('id === currentAdmin.id'),
+    'updateUserRole must prevent users from removing their own dean role');
 });
 
 test('no fabricated copy or invented data in portal chrome', () => {
@@ -189,4 +191,96 @@ test('security and completion invariants: auth callback, password reset, enrollm
 
   assert.ok(!existsSync(new URL('../../src/components/ui', import.meta.url)),
     'unused src/components/ui scaffolding must be removed');
+});
+
+test('dead-end and UI regression guards: views, Escape, empty semesters, wrapping, mobile hints', () => {
+  const studentPage = read('src/app/(portal)/student/page.tsx');
+  assert.ok(studentPage.includes('<section id="pending"'),
+    'student #pending section must always render on dashboard/pending views');
+  assert.ok(studentPage.includes('<section id="completed"'),
+    'student #completed section must always render on dashboard/completed views');
+
+  const nav = read('src/components/PortalNav.tsx');
+  assert.ok(nav.includes("e.key === 'Escape'"),
+    'PortalNav mobile drawer must close on Escape');
+  assert.ok(!nav.includes('#pending') && !nav.includes('#completed') && !nav.includes('#roster'),
+    'PortalNav sidebar must use query-param views, not #hash anchors that concatenate in Next Link');
+
+  const adminPage = read('src/app/(portal)/admin/page.tsx');
+  assert.ok(adminPage.includes('No semesters yet'),
+    'admin semesters table must render an explicit empty state');
+
+  const historyPage = read('src/app/(portal)/dean/history/page.tsx');
+  assert.ok(historyPage.includes('td whitespace-normal'),
+    'dean history per-question text must wrap instead of overflowing');
+
+  const evalForm = read('src/components/EvalForm.tsx');
+  assert.ok(!evalForm.includes('text-muted-foreground hidden sm:inline'),
+    'EvalForm remaining-count / signature hint must remain visible on mobile');
+
+  assert.ok(nav.includes('href="/settings"'),
+    'PortalNav profile card must link to /settings');
+  assert.ok(existsSync(new URL('../../src/app/(portal)/settings/page.tsx', import.meta.url)),
+    'settings route must exist for profile, notifications, and password');
+  assert.ok(existsSync(new URL('../../public/sw.js', import.meta.url)),
+    'service worker must exist for mobile/browser Web Notifications');
+
+  const dashboardWidgets = read('src/components/StudentDashboardWidgets.tsx');
+  assert.ok(studentPage.includes('Evaluation schedule') && studentPage.includes('How your privacy works'),
+    'student dashboard must show schedule and plain-language privacy cards');
+  assert.ok(dashboardWidgets.includes('htmlFor="receipt-lookup"'),
+    'receipt lookup input must carry an explicit accessible label');
+  for (const jargon of ['Ed25519', 'JWKS', 'JWS', 'Postgres', 'evaluation_comments', 'cryptographic']) {
+    assert.ok(!studentPage.includes(jargon) && !dashboardWidgets.includes(jargon),
+      `student dashboard must stay free of technical jargon: ${jargon}`);
+  }
+
+  const mw = read('src/lib/supabase/middleware.ts');
+  const authLib = read('src/lib/auth.ts');
+  assert.ok(mw.includes('getClaims') && !mw.includes('getUser'),
+    'proxy session refresh must verify JWT locally via getClaims()');
+  assert.ok(authLib.includes('getClaims') && !authLib.includes('getUser'),
+    'getProfile() must verify JWT via getClaims() instead of duplicate getUser() calls');
+  assert.ok(nav.includes('isStudentTabHref') && studentPage.includes('StudentPortalTabs'),
+    'student tab switching must run client-side via StudentPortalTabs');
+
+  const usersTable = read('src/components/dashboard/AdminUsersTable.tsx');
+  assert.ok(adminPage.includes('createStaffAccount') && usersTable.includes('updateUserRole'),
+    'admin directory must expose staff account creation and role adjustment UI');
+  assert.ok(usersTable.includes('updateUserAccount') && usersTable.includes('EditAccountDrawer'),
+    'admin directory must allow editing existing faculty/member accounts (name, program, role, password)');
+
+  const authCard = read('src/components/login/AuthCard.tsx');
+  const authActions = read('src/lib/actions/auth.ts');
+  assert.ok(
+    authCard.includes("type: 'signup'") && authCard.includes("type: 'recovery'") && authCard.includes('htmlFor="otpCodeInput"'),
+    'AuthCard must verify 6-digit OTPs for both account creation and password reset',
+  );
+  assert.ok(
+    authCard.includes('/^\\d{7}$/') && authActions.includes('/^\\d{7}$/'),
+    'Student ID signup and login must support the 7-digit (year + 5 random digits) format',
+  );
+  const reportsPage = read('src/app/(portal)/reports/page.tsx');
+  assert.ok(!usersTable.includes('u.id.slice(0, 8)'),
+    'AdminUsersTable must not display raw internal UUID prefixes when student_no is null');
+  assert.ok(reportsPage.includes('ReportsFilterShell') && reportsPage.includes('No faculty data recorded for this selection.'),
+    'Reports page must auto-submit filter changes and render explicit empty states');
+  assert.ok(nav.includes('CURRICULUM_TABS') && adminPage.includes('inCurriculum &&'),
+    'admin sub-tab bar must scope to Curriculum & Setup tabs without duplicating sidebar links');
+  assert.ok(adminPage.includes('name="program_id"') && adminPage.includes('name="subject_id"'),
+    'staff provisioning form must allow designating a program and optional initial faculty subject');
+  assert.ok(
+    adminPage.includes("requireRole('dean', 'admin')") &&
+      !adminPage.includes('<option value="admin">Administrator</option>') &&
+      nav.includes("admin: DEAN_NAV"),
+    'Dean must serve as the single executive/admin role with no separate Administrator creation option',
+  );
+  const deanPage = read('src/app/(portal)/dean/page.tsx');
+  assert.ok(!deanPage.includes('2xl:pr-[440px]'),
+    'Dean page must use full container width rather than permanently reserving 440px for a closed drawer');
+  const charts = read('src/components/Charts.tsx');
+  assert.ok(
+    charts.includes("total === 1 ? 'response' : 'responses'") && !charts.includes('<PieChart>'),
+    'SentimentPie must render a clean non-overlapping proportion bar with singular/plural response counts',
+  );
 });

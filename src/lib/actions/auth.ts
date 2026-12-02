@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
@@ -10,6 +11,16 @@ export async function signOut() {
   redirect('/login');
 }
 
+async function getServiceAdmin() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  const { createClient: createAdmin } = await import('@supabase/supabase-js');
+  return createAdmin(url, key, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
+
 /**
  * Resolves a login identifier (email or student_no) to the auth.users email.
  * Returns null when no account matches — the caller must not guess an address.
@@ -18,14 +29,8 @@ export async function resolveLoginEmail(identifier: string): Promise<string | nu
   const trimmed = identifier.trim();
   if (trimmed.includes('@')) return trimmed;
 
-  if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
-    const { createClient: createAdmin } = await import('@supabase/supabase-js');
-    const admin = createAdmin(
-      process.env.NEXT_PUBLIC_SUPABASE_URL,
-      process.env.SUPABASE_SERVICE_ROLE_KEY,
-      { auth: { autoRefreshToken: false, persistSession: false } }
-    );
-
+  const admin = await getServiceAdmin();
+  if (admin) {
     const { data: profile } = await admin
       .from('profiles')
       .select('id')
@@ -44,45 +49,42 @@ export async function resolveLoginEmail(identifier: string): Promise<string | nu
 }
 
 /**
- * Registers a student with their Student ID and password.
+ * Validates student registration fields before client signUp sends the OTP email.
+ * Cleans up stale unconfirmed registrations for the same Student ID.
  */
-export async function registerStudent(input: {
+export async function prepareStudentSignup(input: {
   fullName: string;
   studentNo: string;
-  email?: string;
+  email: string;
   password: string;
-  programCode?: string;
-  yearLevel?: number;
-}): Promise<{ ok: boolean; error?: string; email?: string }> {
+}): Promise<{ ok: boolean; error?: string; email?: string; resendOnly?: boolean }> {
   const fullName = input.fullName.trim();
   const studentNo = input.studentNo.trim();
-  const emailInput = input.email?.trim();
+  const email = input.email.trim().toLowerCase();
   const password = input.password;
 
   if (!fullName) return { ok: false, error: 'Please enter your name.' };
-  if (!studentNo) return { ok: false, error: 'Please enter your student ID.' };
-  if (!emailInput) {
-    return { ok: false, error: 'An email address is required — password recovery is sent there.' };
+  if (!/^\d{7}$/.test(studentNo)) {
+    return {
+      ok: false,
+      error: 'Enter your 7-digit Student ID (2-digit year + 5 digits, e.g. 2312345).',
+    };
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInput)) {
+  if (!email) {
+    return { ok: false, error: 'An email address is required for verification and password resets.' };
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { ok: false, error: 'Please enter a valid email address.' };
   }
   if (!password || password.length < 8) {
     return { ok: false, error: 'Password must be at least 8 characters.' };
   }
 
-  if (!process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.NEXT_PUBLIC_SUPABASE_URL) {
+  const admin = await getServiceAdmin();
+  if (!admin) {
     return { ok: false, error: 'Authentication service not configured.' };
   }
 
-  const { createClient: createAdmin } = await import('@supabase/supabase-js');
-  const admin = createAdmin(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
-    { auth: { autoRefreshToken: false, persistSession: false } }
-  );
-
-  // Check if student_no already in profiles
   const { data: existing } = await admin
     .from('profiles')
     .select('id')
@@ -90,10 +92,37 @@ export async function registerStudent(input: {
     .maybeSingle();
 
   if (existing) {
-    return { ok: false, error: 'This Student ID is already registered. Please log in.' };
+    const { data: existingUser } = await admin.auth.admin.getUserById(existing.id);
+    const confirmed = Boolean(existingUser?.user?.email_confirmed_at);
+    const sameEmail = existingUser?.user?.email?.toLowerCase() === email;
+
+    if (confirmed) {
+      return { ok: false, error: 'This Student ID is already registered. Please sign in.' };
+    }
+    if (sameEmail) {
+      return { ok: true, email, resendOnly: true };
+    }
+    // User restarted signup with a corrected email before verifying OTP; remove stale unconfirmed record.
+    await admin.auth.admin.deleteUser(existing.id);
   }
 
-  // Lookup program ID if programCode provided
+  return { ok: true, email, resendOnly: false };
+}
+
+/** Saves program_id and year_level onto the newly verified student profile. */
+export async function completeStudentProfile(input: {
+  programCode?: string;
+  yearLevel?: number;
+}): Promise<{ ok: boolean; error?: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, error: 'Session not ready. Please sign in.' };
+
+  const admin = await getServiceAdmin();
+  if (!admin) return { ok: false, error: 'Authentication service not configured.' };
+
   let programId: string | null = null;
   if (input.programCode) {
     const { data: prog } = await admin
@@ -104,44 +133,26 @@ export async function registerStudent(input: {
     programId = prog?.id ?? null;
   }
 
-  const email = emailInput;
-
-  const { data: newUser, error: createError } = await admin.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-    user_metadata: {
-      role: 'student',
-      full_name: fullName,
-      student_no: studentNo,
-      program_code: input.programCode ?? null,
-      year_level: input.yearLevel ?? null,
-    },
-  });
-
-  if (createError) {
-    if (createError.message.includes('already registered') || createError.message.includes('already exists')) {
-      return { ok: false, error: 'An account for this Student ID or email already exists. Please log in.' };
-    }
-    return { ok: false, error: createError.message };
+  const updates: { program_id?: string | null; year_level?: number } = {};
+  if (programId) updates.program_id = programId;
+  if (input.yearLevel && input.yearLevel >= 1 && input.yearLevel <= 5) {
+    updates.year_level = input.yearLevel;
   }
 
-  // If programId found, link it to the newly created profile
-  if (programId && newUser?.user?.id) {
-    await admin
-      .from('profiles')
-      .update({ program_id: programId })
-      .eq('id', newUser.user.id);
+  if (Object.keys(updates).length > 0) {
+    const { error } = await admin.from('profiles').update(updates).eq('id', user.id);
+    if (error) return { ok: false, error: error.message };
   }
 
-  return { ok: true, email };
+  return { ok: true };
 }
 
-
 /**
- * Sends a password reset email for a given student ID or email.
+ * Sends a 6-digit recovery code email for a given student ID or email.
  */
-export async function requestPasswordReset(identifier: string): Promise<{ ok: boolean; error?: string }> {
+export async function requestPasswordReset(
+  identifier: string,
+): Promise<{ ok: boolean; error?: string; email?: string }> {
   const email = await resolveLoginEmail(identifier);
   if (!email) return { ok: false, error: 'No account matches that student ID or email.' };
 
@@ -160,6 +171,29 @@ export async function requestPasswordReset(identifier: string): Promise<{ ok: bo
   if (error) {
     return { ok: false, error: error.message };
   }
+  return { ok: true, email };
+}
+
+/** Updates the signed-in user's own display name (only column granted under RLS 0009). */
+export async function updateDisplayName(fullName: string): Promise<{ ok: boolean; error?: string }> {
+  const trimmed = fullName.trim();
+  if (!trimmed) return { ok: false, error: 'Enter your full name.' };
+  if (trimmed.length > 120) return { ok: false, error: 'Name must be 120 characters or fewer.' };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, error: 'Your session has expired. Sign in again.' };
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({ full_name: trimmed })
+    .eq('id', user.id);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath('/', 'layout');
   return { ok: true };
 }
 

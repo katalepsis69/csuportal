@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { adminDelete, type AdminActionResult } from '@/lib/actions/admin';
 
@@ -8,24 +8,39 @@ type AdminAction = (state: AdminActionResult, fd: FormData) => Promise<AdminActi
 
 /**
  * Client wrapper for admin server actions: renders the action's error inline
- * so a failed mutation is never a silent no-op.
+ * and clears + confirms add forms on success so nothing fails or succeeds silently.
  */
 export function AdminForm({
   action,
   children,
   className,
+  showSuccess = true,
 }: {
   action: AdminAction;
   children: ReactNode;
   className?: string;
+  showSuccess?: boolean;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [state, formAction, pending] = useActionState(action, {} as AdminActionResult);
+
+  useEffect(() => {
+    if (state?.ok && showSuccess) {
+      formRef.current?.reset();
+    }
+  }, [state, showSuccess]);
+
   return (
-    <form action={formAction} className={className}>
+    <form ref={formRef} action={formAction} className={className}>
       {children}
       {state?.error && (
         <p role="alert" className="text-sm text-destructive sm:col-span-full">
           {state.error}
+        </p>
+      )}
+      {state?.ok && showSuccess && !pending && (
+        <p role="status" className="text-xs font-medium text-positive sm:col-span-full">
+          Saved.
         </p>
       )}
       {pending && <p className="text-xs text-muted-foreground sm:col-span-full">Working…</p>}

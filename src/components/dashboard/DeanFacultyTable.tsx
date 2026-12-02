@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { FacultyInspectorDrawer } from './FacultyInspectorDrawer';
+import { IconSearchLine } from '@/components/icons';
 
 export type DeanFacultyRow = {
   id: string;
@@ -73,17 +74,7 @@ export function DeanFacultyTable({
                 onChange={(e) => setSearch(e.target.value)}
                 className="bg-card border border-border text-xs text-foreground pl-8 pr-3 py-1.5 rounded-lg w-56 focus:border-brand"
               />
-              <svg
-                className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-2.5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <circle cx="11" cy="11" r="8" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
+              <IconSearchLine className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-2.5" />
             </div>
 
             <button

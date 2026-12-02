@@ -1,0 +1,65 @@
+import { createClient } from '@/lib/supabase/server';
+import { requireProfile } from '@/lib/auth';
+import { SettingsClient } from '@/components/SettingsClient';
+
+export const dynamic = 'force-dynamic';
+
+type ProfileDetailRow = {
+  full_name: string;
+  student_no: string | null;
+  year_level: number | null;
+  program: { code: string; name: string } | { code: string; name: string }[] | null;
+};
+
+export default async function SettingsPage() {
+  const supabase = await createClient();
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const userId = claimsData?.claims?.sub ?? null;
+
+  const [profile, { data: detailData }] = await Promise.all([
+    requireProfile(),
+    userId
+      ? supabase
+          .from('profiles')
+          .select('full_name, student_no, year_level, program:programs(code, name)')
+          .eq('id', userId)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+
+  const email =
+    profile.email ??
+    (await supabase.auth.getUser()).data.user?.email ??
+    '';
+
+  const detail = detailData as ProfileDetailRow | null;
+  const prog = Array.isArray(detail?.program) ? detail?.program[0] : detail?.program;
+  const programLabel = prog ? `${prog.name} (${prog.code})` : null;
+
+  return (
+    <div className="space-y-6">
+      <div className="border-b border-border pb-4">
+        <span className="inline-flex items-center rounded-md border border-tint-maroon-border bg-tint-maroon px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-primary mb-1.5">
+          Account
+        </span>
+        <h1 className="text-2xl sm:text-3xl font-bold font-display tracking-tight text-foreground">
+          Settings
+        </h1>
+        <p className="mt-1 text-xs sm:text-sm text-zinc-600">
+          Manage your profile details, device notifications, and portal password.
+        </p>
+      </div>
+
+      <SettingsClient
+        profile={{
+          fullName: detail?.full_name ?? profile.full_name,
+          email,
+          role: profile.role,
+          studentNo: detail?.student_no ?? profile.student_no,
+          programLabel,
+          yearLevel: detail?.year_level ?? null,
+        }}
+      />
+    </div>
+  );
+}

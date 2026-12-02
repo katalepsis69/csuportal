@@ -5,9 +5,6 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -15,88 +12,87 @@ import {
 } from 'recharts';
 
 /* CSU CETC chart palette (MASTER.md v2): muted, no gradients */
-const SENTIMENT_COLORS: Record<string, string> = {
-  positive: '#15803D',
-  neutral: '#A1A1AA',
-  negative: '#DC2626',
-};
+const SENTIMENT_ROWS = [
+  { key: 'positive', label: 'Positive', color: '#15803D' },
+  { key: 'neutral', label: 'Neutral', color: '#A1A1AA' },
+  { key: 'negative', label: 'Critical', color: '#DC2626' },
+] as const;
 
 export function SentimentPie({
   counts,
 }: {
   counts: { positive: number; neutral: number; negative: number };
 }) {
-  const data = [
-    { name: 'Positive', value: counts.positive ?? 0 },
-    { name: 'Neutral', value: counts.neutral ?? 0 },
-    { name: 'Negative', value: counts.negative ?? 0 },
-  ].filter((d) => d.value > 0);
+  const safe = {
+    positive: counts.positive ?? 0,
+    neutral: counts.neutral ?? 0,
+    negative: counts.negative ?? 0,
+  };
+  const total = safe.positive + safe.neutral + safe.negative;
 
-  const total = (counts.positive ?? 0) + (counts.neutral ?? 0) + (counts.negative ?? 0);
-  const posPct = total > 0 ? Math.round(((counts.positive ?? 0) / total) * 100) : 0;
-
-  if (data.length === 0)
+  if (total === 0)
     return (
-      <div className="py-8 text-center text-xs text-muted-foreground">
+      <div className="h-[180px] flex items-center justify-center text-center text-xs text-muted-foreground">
         No evaluation sentiment recorded yet
       </div>
     );
 
-  return (
-    <div className="relative w-full h-[180px]">
-      <ResponsiveContainer width="100%" height="100%">
-        <PieChart>
-          <Pie
-            data={data}
-            dataKey="value"
-            nameKey="name"
-            innerRadius={54}
-            outerRadius={78}
-            paddingAngle={3}
-            strokeWidth={0}
-          >
-            {data.map((d) => (
-              <Cell
-                key={d.name}
-                fill={SENTIMENT_COLORS[d.name.toLowerCase()]}
-                className="transition-transform duration-200 hover:scale-105"
-              />
-            ))}
-          </Pie>
-          <Tooltip
-            content={({ active, payload }) => {
-              if (active && payload && payload.length) {
-                const item = payload[0];
-                const pct = total > 0 ? Math.round(((Number(item.value) || 0) / total) * 100) : 0;
-                return (
-                  <div className="rounded-xl border border-subtle bg-panel p-2.5 shadow-xs text-xs">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="h-2 w-2 rounded-full"
-                        style={{ backgroundColor: SENTIMENT_COLORS[String(item.name).toLowerCase()] }}
-                      />
-                      <span className="font-semibold text-cream">{item.name}</span>
-                    </div>
-                    <div className="mt-1 text-xs text-cream-muted">
-                      <span className="font-bold text-cream tabular-nums">{item.value}</span> responses ({pct}%)
-                    </div>
-                  </div>
-                );
-              }
-              return null;
-            }}
-          />
-        </PieChart>
-      </ResponsiveContainer>
+  const posPct = Math.round((safe.positive / total) * 100);
+  const rows = SENTIMENT_ROWS.map((row) => {
+    const value = safe[row.key];
+    const pct = Math.round((value / total) * 100);
+    return { ...row, value, pct };
+  });
 
-      {/* Donut Center Display */}
-      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-        <span className="text-xl font-extrabold text-cream tabular-nums leading-none">
-          {posPct}%
+  return (
+    <div className="w-full h-[180px] flex flex-col justify-between py-1">
+      <div className="flex items-baseline justify-between gap-3">
+        <div className="flex items-baseline gap-2">
+          <span className="text-2xl font-bold text-foreground tabular-nums leading-none">
+            {posPct}%
+          </span>
+          <span className="text-xs font-medium text-muted-foreground">Positive</span>
+        </div>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {total} {total === 1 ? 'response' : 'responses'}
         </span>
-        <span className="text-[10px] text-cream-muted uppercase tracking-wider mt-0.5">
-          Positive
-        </span>
+      </div>
+
+      <div
+        className="h-3 w-full overflow-hidden rounded-full bg-muted flex gap-0.5"
+        role="img"
+        aria-label={`Sentiment share: ${rows.map((r) => `${r.label} ${r.pct}%`).join(', ')}`}
+      >
+        {rows
+          .filter((r) => r.value > 0)
+          .map((r) => (
+            <div
+              key={r.key}
+              className="h-full transition-[width] duration-300"
+              style={{ width: `${(r.value / total) * 100}%`, backgroundColor: r.color }}
+              title={`${r.label}: ${r.value} ${r.value === 1 ? 'response' : 'responses'} (${r.pct}%)`}
+            />
+          ))}
+      </div>
+
+      <div className="space-y-2">
+        {rows.map((r) => (
+          <div key={r.key} className="flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: r.color }}
+              />
+              <span className="font-medium text-foreground">{r.label}</span>
+            </div>
+            <div className="flex items-center gap-3 tabular-nums shrink-0">
+              <span className="text-muted-foreground">
+                {r.value} {r.value === 1 ? 'response' : 'responses'}
+              </span>
+              <span className="w-9 text-right font-semibold text-foreground">{r.pct}%</span>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );

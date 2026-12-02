@@ -9,10 +9,11 @@ export type Profile = {
   role: Role;
   full_name: string;
   student_no: string | null;
+  email?: string;
 };
 
 const HOME_BY_ROLE: Record<Role, string> = {
-  admin: '/admin',
+  admin: '/dean',
   dean: '/dean',
   faculty: '/faculty',
   student: '/student',
@@ -20,22 +21,25 @@ const HOME_BY_ROLE: Record<Role, string> = {
 
 /**
  * Per-request dedup: the portal layout and each page both need the profile —
- * React.cache() makes that one auth.getUser + one profiles query per request.
+ * React.cache() makes that one local getClaims() + one profiles query per request.
  */
 const getProfile = cache(async (): Promise<Profile | null> => {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const claims = claimsData?.claims;
+  if (!claims?.sub) return null;
 
   const { data } = await supabase
     .from('profiles')
     .select('id, role, full_name, student_no')
-    .eq('id', user.id)
+    .eq('id', claims.sub)
     .single();
 
-  return (data as Profile) ?? null;
+  if (!data) return null;
+  return {
+    ...(data as Profile),
+    email: typeof claims.email === 'string' ? claims.email : undefined,
+  };
 });
 
 /** Returns the signed-in user's profile, or redirects to login. */

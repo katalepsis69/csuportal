@@ -70,19 +70,14 @@ export function EvaluationProgressCapsule({
             <a
               key={cat.id}
               href={`#${cat.id}`}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium shrink-0 transition-all ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium shrink-0 transition-colors ${
                 cat.completed
-                  ? 'bg-white text-foreground border-status-sage/40 hover:border-status-sage'
-                  : 'bg-white/60 text-muted-foreground border-border hover:border-primary/40 hover:text-primary'
+                  ? 'bg-tint-sage text-positive border-tint-sage-border'
+                  : 'bg-card text-zinc-600 border-border hover:bg-tint-maroon hover:border-tint-maroon-border hover:text-primary'
               }`}
             >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  cat.completed ? 'bg-status-sage' : 'bg-primary'
-                }`}
-              />
               <span className="truncate max-w-[150px]">{cat.name}</span>
-              <span className="text-[10px] text-muted-foreground">({cat.count})</span>
+              <span className="text-[10px] opacity-80 tabular-nums">({cat.count})</span>
             </a>
           ))}
         </div>

@@ -1,24 +1,38 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { resolveLoginEmail, registerStudent, requestPasswordReset } from '@/lib/actions/auth';
+import {
+  IconArrowLeft,
+  IconCheck,
+  IconCheckCircle,
+  IconEye,
+  IconEyeSlash,
+  IconWarningCircle,
+} from '@/components/icons';
+import {
+  completeStudentProfile,
+  prepareStudentSignup,
+  requestPasswordReset,
+  resolveLoginEmail,
+} from '@/lib/actions/auth';
 
 export type PortalType = 'student' | 'staff';
 type FormMode = 'login' | 'signup' | 'forgot';
 type ProgramOption = { code: string; name: string };
 
 const DEFAULT_PROGRAM_OPTIONS: ProgramOption[] = [
-  { code: 'BSIT', name: 'BS Information Technology' },
-  { code: 'BSCS', name: 'BS Computer Science' },
+  { code: 'BSCE', name: 'Bachelor of Science in Civil Engineering' },
+  { code: 'BSIT', name: 'Bachelor of Science in Information Technology' },
+  { code: 'BSCS', name: 'Bachelor of Science in Computer Science' },
+  { code: 'BSIS', name: 'Bachelor of Science in Information Systems' },
+  { code: 'BSIndT-CT', name: 'Bachelor of Science in Industrial Technology — Major in Civil Technology' },
+  { code: 'BSIndT-ET', name: 'Bachelor of Science in Industrial Technology — Major in Electrical Technology' },
 ];
 
 /**
- * The authentication card: login / signup / forgot-password flows for both
- * portals. All form state lives here; the login page owns the portal switcher
- * and remounts this component (key={portal}) on switch, which resets the form
- * the same way the old in-page handler did.
+ * Authentication card handling sign-in, two-step student registration, and
+ * password recovery for both portals. Remounted via key={portal} on switch.
  */
 export function AuthCard({
   portal,
@@ -29,10 +43,11 @@ export function AuthCard({
 }) {
   const router = useRouter();
 
-  // Form mode state: 'login' | 'signup' | 'forgot'
   const [mode, setMode] = useState<FormMode>('login');
+  const [signupStep, setSignupStep] = useState<1 | 2 | 3>(1);
+  const [forgotStep, setForgotStep] = useState<1 | 2>(1);
 
-  // Student form states
+  // Student form state
   const [name, setName] = useState('');
   const [studentId, setStudentId] = useState('');
   const [studentEmail, setStudentEmail] = useState('');
@@ -40,16 +55,19 @@ export function AuthCard({
   const [programCode, setProgramCode] = useState('BSIT');
   const [yearLevel, setYearLevel] = useState('1');
 
-  // Staff form states
+  // Staff form state
   const [staffEmail, setStaffEmail] = useState('');
 
-  // Common form states
+  // Shared & OTP form state
   const [password, setPassword] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [verifiedEmail, setVerifiedEmail] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(initialError);
   const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [resendBusy, setResendBusy] = useState(false);
 
   useEffect(() => {
     if (portal !== 'student') return;
@@ -68,194 +86,343 @@ export function AuthCard({
     };
   }, [portal]);
 
-  // Auto-format student ID (YYYY-XXXX)
+  // Signup expects 7 digits (2-digit year + 5 digits, e.g. 2312345).
+  // Login & forgot also accept email or legacy YYYY-XXXX demo IDs without auto-inserting dashes.
   function handleStudentIdChange(e: React.ChangeEvent<HTMLInputElement>) {
     const val = e.target.value;
+    if (mode === 'signup') {
+      setStudentId(val.replace(/\D/g, '').slice(0, 7));
+      return;
+    }
     if (val.includes('@')) {
       setStudentId(val);
       return;
     }
-    const digits = val.replace(/[^0-9]/g, '').slice(0, 8);
-    if (digits.length <= 4) {
-      setStudentId(digits);
-    } else {
-      setStudentId(`${digits.slice(0, 4)}-${digits.slice(4)}`);
-    }
+    setStudentId(val.replace(/[^0-9-]/g, '').slice(0, 9));
   }
 
   function markTouched(field: string) {
     setTouched((prev) => ({ ...prev, [field]: true }));
   }
 
-  // Real-time field validations
+  function switchMode(next: FormMode) {
+    setMode(next);
+    setSignupStep(1);
+    setForgotStep(1);
+    setOtpCode('');
+    setVerifiedEmail('');
+    setPassword('');
+    setError(null);
+    setSuccess(null);
+    setTouched({});
+  }
+
   const isStudentIdValid =
     mode === 'login' || mode === 'forgot'
-      ? studentId.trim().includes('@') || /^\d{4}-\d{4}$/.test(studentId.trim())
-      : /^\d{4}-\d{4}$/.test(studentId.trim());
+      ? studentId.trim().includes('@') ||
+        /^\d{7}$/.test(studentId.trim()) ||
+        /^\d{4}-\d{4}$/.test(studentId.trim())
+      : /^\d{7}$/.test(studentId.trim());
 
   const isStudentEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(studentEmail.trim());
   const isStaffEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(staffEmail.trim());
-  const isPasswordValid = password.length >= 8;
+  const isPasswordValid =
+    mode === 'signup' || (mode === 'forgot' && forgotStep === 2)
+      ? password.length >= 8
+      : password.length > 0;
+  const isOtpValid = /^\d{6}$/.test(otpCode.trim());
   const isNameValid = name.trim().length > 0;
+
+  async function handleResendCode() {
+    if (!verifiedEmail || resendBusy || busy) return;
+    setResendBusy(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const { createClient } = await import('@/lib/supabase/client');
+      const supabase = createClient();
+
+      if (mode === 'signup') {
+        const { error: resendErr } = await supabase.auth.resend({
+          type: 'signup',
+          email: verifiedEmail,
+        });
+        if (resendErr) {
+          setError(resendErr.message);
+          return;
+        }
+      } else if (mode === 'forgot') {
+        const resetRes = await requestPasswordReset(verifiedEmail);
+        if (!resetRes.ok) {
+          setError(resetRes.error ?? 'Unable to resend reset code.');
+          return;
+        }
+      }
+      setSuccess(`A new 6-digit code was sent to ${verifiedEmail}.`);
+    } catch {
+      setError('Unable to resend code right now. Try again shortly.');
+    } finally {
+      setResendBusy(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setError(null);
+    setSuccess(null);
+
+    if (portal === 'student' && mode === 'signup' && signupStep === 1) {
+      setTouched((prev) => ({ ...prev, name: true, studentId: true, studentEmail: true }));
+      if (!isNameValid) {
+        setError('Enter your full name as it appears on your record.');
+        return;
+      }
+      if (!isStudentIdValid) {
+        setError('Enter your 7-digit Student ID (2-digit year + 5 digits, e.g. 2312345).');
+        return;
+      }
+      if (!isStudentEmailValid) {
+        setError('Enter a valid email address.');
+        return;
+      }
+      setSignupStep(2);
+      return;
+    }
+
     setTouched({
       name: true,
       studentId: true,
       studentEmail: true,
       staffEmail: true,
       password: true,
+      otpCode: true,
     });
     setBusy(true);
-    setError(null);
-    setSuccess(null);
 
     try {
       const { createClient } = await import('@/lib/supabase/client');
       const supabase = createClient();
 
-      if (portal === 'student') {
-        if (mode === 'signup') {
-          if (!isNameValid) {
-            setError('Please enter your full name.');
-            setBusy(false);
-            return;
-          }
-          if (!isStudentIdValid) {
-            setError('Please enter a valid Student ID (e.g. 2026-0001).');
-            setBusy(false);
-            return;
-          }
-          if (!isStudentEmailValid) {
-            setError('Please enter a valid email address.');
-            setBusy(false);
-            return;
-          }
+      if (portal === 'student' && mode === 'signup') {
+        if (signupStep === 2) {
           if (!isPasswordValid) {
-            setError('Password must be at least 8 characters.');
+            setError('Choose a password with at least 8 characters.');
             setBusy(false);
             return;
           }
 
-          const regRes = await registerStudent({
+          const prep = await prepareStudentSignup({
             fullName: name,
             studentNo: studentId,
             email: studentEmail.trim(),
+            password,
+          });
+          if (!prep.ok || !prep.email) {
+            setError(prep.error ?? 'Unable to start verification. Check your details and try again.');
+            setBusy(false);
+            return;
+          }
+
+          if (prep.resendOnly) {
+            const { error: resendErr } = await supabase.auth.resend({
+              type: 'signup',
+              email: prep.email,
+            });
+            if (resendErr) {
+              setError(resendErr.message);
+              setBusy(false);
+              return;
+            }
+          } else {
+            const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({
+              email: prep.email,
+              password,
+              options: {
+                data: {
+                  role: 'student',
+                  full_name: name.trim(),
+                  student_no: studentId.trim(),
+                  year_level: parseInt(yearLevel, 10),
+                },
+              },
+            });
+
+            if (signUpErr) {
+              setError(signUpErr.message);
+              setBusy(false);
+              return;
+            }
+            if (!signUpData.user || signUpData.user.identities?.length === 0) {
+              setError('An account with this email already exists. Please sign in or reset your password.');
+              setBusy(false);
+              return;
+            }
+          }
+
+          setVerifiedEmail(prep.email);
+          setOtpCode('');
+          setTouched({});
+          setSignupStep(3);
+          setSuccess(`We sent a 6-digit verification code to ${prep.email}.`);
+          setBusy(false);
+          return;
+        }
+
+        if (signupStep === 3) {
+          if (!isOtpValid) {
+            setError('Enter the 6-digit verification code from your email.');
+            setBusy(false);
+            return;
+          }
+
+          const { error: verifyErr } = await supabase.auth.verifyOtp({
+            email: verifiedEmail,
+            token: otpCode.trim(),
+            type: 'signup',
+          });
+          if (verifyErr) {
+            setError('Invalid or expired verification code. Check your email or resend a new code.');
+            setBusy(false);
+            return;
+          }
+
+          const profileRes = await completeStudentProfile({
             programCode,
             yearLevel: parseInt(yearLevel, 10),
-            password,
           });
-
-          if (!regRes.ok || !regRes.email) {
-            setError(regRes.error ?? 'Failed to create account.');
+          if (!profileRes.ok) {
+            setError(profileRes.error ?? 'Account verified, but profile details failed to save.');
             setBusy(false);
             return;
           }
 
-          const { error: signInErr } = await supabase.auth.signInWithPassword({
-            email: regRes.email,
-            password,
-          });
+          router.push('/');
+          router.refresh();
+          return;
+        }
+      }
 
-          if (signInErr) {
-            setError(signInErr.message);
-            setBusy(false);
-            return;
-          }
-        } else if (mode === 'login') {
-          if (!studentId.trim()) {
-            setError('Please enter your Student ID.');
-            setBusy(false);
-            return;
-          }
-          if (!password) {
-            setError('Please enter your password.');
-            setBusy(false);
-            return;
-          }
-
-          const resolvedEmail = await resolveLoginEmail(studentId);
-          if (!resolvedEmail) {
-            setError('No account matches that Student ID. Register first or contact the office.');
-            setBusy(false);
-            return;
-          }
-          const { error: signInErr } = await supabase.auth.signInWithPassword({
-            email: resolvedEmail,
-            password,
-          });
-
-          if (signInErr) {
+      if (mode === 'forgot') {
+        if (forgotStep === 1) {
+          const identifier = portal === 'student' ? studentId.trim() : staffEmail.trim();
+          if (!identifier) {
             setError(
-              signInErr.message === 'Invalid login credentials'
-                ? 'Invalid student ID or password.'
-                : signInErr.message
+              portal === 'student'
+                ? 'Enter your Student ID or email.'
+                : 'Enter your email address.',
             );
             setBusy(false);
             return;
           }
-        } else if (mode === 'forgot') {
-          if (!studentId.trim()) {
-            setError('Please enter your Student ID.');
+
+          const resetRes = await requestPasswordReset(identifier);
+          if (!resetRes.ok || !resetRes.email) {
+            setError(resetRes.error ?? 'Unable to send reset code.');
             setBusy(false);
             return;
           }
 
-          const resetRes = await requestPasswordReset(studentId);
-          if (!resetRes.ok) {
-            setError(resetRes.error ?? 'Could not send recovery instructions.');
-            setBusy(false);
-            return;
-          }
+          setVerifiedEmail(resetRes.email);
+          setOtpCode('');
+          setPassword('');
+          setTouched({});
+          setForgotStep(2);
+          setSuccess(`We sent a 6-digit reset code to ${resetRes.email}.`);
+          setBusy(false);
+          return;
+        }
 
-          setSuccess('Password recovery link dispatched. Please check your email inbox.');
+        if (!isOtpValid) {
+          setError('Enter the 6-digit reset code from your email.');
+          setBusy(false);
+          return;
+        }
+        if (!isPasswordValid) {
+          setError('Choose a new password with at least 8 characters.');
+          setBusy(false);
+          return;
+        }
+
+        const { error: verifyErr } = await supabase.auth.verifyOtp({
+          email: verifiedEmail,
+          token: otpCode.trim(),
+          type: 'recovery',
+        });
+        if (verifyErr) {
+          setError('Invalid or expired reset code. Check your email or request a new code.');
+          setBusy(false);
+          return;
+        }
+
+        const { error: updateErr } = await supabase.auth.updateUser({ password });
+        if (updateErr) {
+          setError(updateErr.message);
+          setBusy(false);
+          return;
+        }
+
+        router.push('/');
+        router.refresh();
+        return;
+      }
+
+      if (portal === 'student') {
+        if (!studentId.trim()) {
+          setError('Enter your Student ID.');
+          setBusy(false);
+          return;
+        }
+        if (!password) {
+          setError('Enter your password.');
+          setBusy(false);
+          return;
+        }
+
+        const resolvedEmail = await resolveLoginEmail(studentId);
+        if (!resolvedEmail) {
+          setError('No account matches that Student ID. Create an account first or contact the office.');
+          setBusy(false);
+          return;
+        }
+        const { error: signInErr } = await supabase.auth.signInWithPassword({
+          email: resolvedEmail,
+          password,
+        });
+
+        if (signInErr) {
+          setError(
+            signInErr.message === 'Invalid login credentials'
+              ? 'Invalid Student ID or password.'
+              : signInErr.message.includes('Email not confirmed')
+              ? 'Your email is not verified yet. Open Create account with this Student ID to enter your code.'
+              : signInErr.message,
+          );
           setBusy(false);
           return;
         }
       } else {
-        // Staff portal login (Admin, Dean, Faculty)
-        if (mode === 'login') {
-          if (!staffEmail.trim()) {
-            setError('Please enter your institutional email.');
-            setBusy(false);
-            return;
-          }
-          if (!password) {
-            setError('Please enter your password.');
-            setBusy(false);
-            return;
-          }
+        if (!staffEmail.trim()) {
+          setError('Enter your email address.');
+          setBusy(false);
+          return;
+        }
+        if (!password) {
+          setError('Enter your password.');
+          setBusy(false);
+          return;
+        }
 
-          const { error: signInErr } = await supabase.auth.signInWithPassword({
-            email: staffEmail.trim(),
-            password,
-          });
+        const { error: signInErr } = await supabase.auth.signInWithPassword({
+          email: staffEmail.trim(),
+          password,
+        });
 
-          if (signInErr) {
-            setError(
-              signInErr.message === 'Invalid login credentials'
-                ? 'Invalid institutional email or password.'
-                : signInErr.message
-            );
-            setBusy(false);
-            return;
-          }
-        } else if (mode === 'forgot') {
-          if (!staffEmail.trim()) {
-            setError('Please enter your institutional email address.');
-            setBusy(false);
-            return;
-          }
-
-          const resetRes = await requestPasswordReset(staffEmail.trim());
-          if (!resetRes.ok) {
-            setError(resetRes.error ?? 'Could not send recovery instructions.');
-            setBusy(false);
-            return;
-          }
-
-          setSuccess('Administrative reset link dispatched to your institutional email.');
+        if (signInErr) {
+          setError(
+            signInErr.message === 'Invalid login credentials'
+              ? 'Invalid email or password.'
+              : signInErr.message,
+          );
           setBusy(false);
           return;
         }
@@ -264,438 +431,508 @@ export function AuthCard({
       router.push('/');
       router.refresh();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'An unexpected error occurred.');
+      setError(err instanceof Error ? err.message : 'Unable to complete sign-in. Try again.');
       setBusy(false);
     }
   }
 
+  const heading =
+    portal === 'student'
+      ? mode === 'signup'
+        ? 'Create student account'
+        : mode === 'forgot'
+        ? 'Reset student password'
+        : 'Student sign in'
+      : mode === 'forgot'
+      ? 'Reset staff password'
+      : 'Faculty & staff sign in';
+
+  const subtitle =
+    portal === 'student'
+      ? mode === 'signup'
+        ? signupStep === 1
+          ? 'Step 1 of 3 · Enter your student details.'
+          : signupStep === 2
+          ? 'Step 2 of 3 · Choose your program and password.'
+          : 'Step 3 of 3 · Enter the 6-digit code sent to your email.'
+        : mode === 'forgot'
+        ? forgotStep === 1
+          ? 'Enter your Student ID or email to receive a 6-digit reset code.'
+          : 'Enter the 6-digit code from your email and choose a new password.'
+        : 'Sign in with your Student ID to evaluate your instructors.'
+      : mode === 'forgot'
+      ? forgotStep === 1
+        ? 'Enter your email to receive a 6-digit reset code.'
+        : 'Enter the 6-digit code from your email and choose a new password.'
+      : 'Sign in with your email for staff access.';
+
   return (
-    <div className="w-full max-w-[440px]">
-      <div className="card space-y-5 transition-all duration-200 shadow-xs border border-subtle">
-        {/* Header Brand */}
-        <div className="flex items-center justify-between pb-1 border-b border-subtle/60">
-          <div className="flex items-center gap-3">
-            <Image
-              src="/csu-cetc-logo.png"
-              alt="CSU CETC"
-              width={40}
-              height={40}
-              className="h-10 w-10 object-contain shrink-0"
+    <div className="card w-full space-y-5 p-5 sm:p-6">
+      {/* Heading */}
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">
+            {heading}
+          </h1>
+          {((portal === 'student' && mode === 'signup') || mode === 'forgot') && (
+            <span className="rounded-md border border-tint-maroon-border bg-tint-maroon px-2 py-0.5 text-xs font-semibold text-primary tabular-nums">
+              {mode === 'signup' ? `${signupStep}/3` : `${forgotStep}/2`}
+            </span>
+          )}
+        </div>
+        <p className="text-sm text-zinc-600 leading-snug">{subtitle}</p>
+      </div>
+
+      {/* Feedback Alerts */}
+      {error && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-lg border border-negative/40 bg-negative/10 px-3.5 py-2.5 text-sm text-negative"
+        >
+          <IconWarningCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {success && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-lg border border-positive/40 bg-positive/10 px-3.5 py-2.5 text-sm text-positive"
+        >
+          <IconCheckCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{success}</span>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* ================= STUDENT FIELDS ================= */}
+        {portal === 'student' && (mode === 'login' || (mode === 'forgot' && forgotStep === 1)) && (
+          <div>
+            <label className="label" htmlFor="studentIdInput">
+              {mode === 'forgot' ? 'Student ID or Email' : 'Student ID'}{' '}
+              <span className="text-negative" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="studentIdInput"
+              type="text"
+              className={`input tabular-nums ${
+                touched.studentId && !isStudentIdValid
+                  ? 'border-negative focus:border-negative focus:ring-negative/25'
+                  : ''
+              }`}
+              placeholder={mode === 'forgot' ? 'e.g. 2312345 or name@gmail.com' : 'e.g. 2312345'}
+              value={studentId}
+              onChange={handleStudentIdChange}
+              onBlur={() => markTouched('studentId')}
+              aria-invalid={touched.studentId && !isStudentIdValid}
+              aria-describedby={
+                touched.studentId && !isStudentIdValid ? 'student-id-error' : undefined
+              }
+              required
+              autoComplete="username"
             />
-            <div>
-              <div
-                className="text-lg font-extrabold tracking-wide leading-tight"
-                style={{ fontFamily: 'var(--font-display)' }}
-              >
-                CSU <span className="text-brand">CETC</span>
-              </div>
-              <p className="text-[11px] text-cream-muted">
-                {portal === 'student' ? 'Student Evaluation Portal' : 'Faculty, Dean & Admin Portal'}
+            {touched.studentId && !isStudentIdValid && (
+              <p id="student-id-error" className="mt-1.5 text-xs text-negative">
+                {mode === 'forgot'
+                  ? 'Enter your 7-digit Student ID (e.g. 2312345) or email address.'
+                  : 'Enter your 7-digit Student ID (e.g. 2312345).'}
               </p>
-            </div>
-          </div>
-
-          {/* Portal Badge */}
-          <span className="badge badge-brand text-[10px] tracking-wider uppercase">
-            {portal === 'student' ? 'Student' : 'Staff'}
-          </span>
-        </div>
-
-        {/* Title & Subtitle */}
-        <div className="space-y-1">
-          <h2
-            className="text-2xl font-bold tracking-tight text-cream"
-            style={{ fontFamily: 'var(--font-display)' }}
-          >
-            {portal === 'student'
-              ? mode === 'signup'
-                ? 'Create Student Account'
-                : mode === 'forgot'
-                ? 'Reset Student Password'
-                : 'Student Log in'
-              : mode === 'forgot'
-              ? 'Reset Staff Password'
-              : 'Staff Sign in'}
-          </h2>
-          <p className="text-xs text-cream-muted">
-            {portal === 'student'
-              ? mode === 'signup'
-                ? 'Enter your undergraduate credentials to register.'
-                : mode === 'forgot'
-                ? 'Enter your Student ID to receive reset instructions.'
-                : 'Enter your Student ID and password to access evaluations.'
-              : mode === 'forgot'
-              ? 'Enter your institutional email for recovery instructions.'
-              : 'Faculty, Dean, and Administrator access with institutional email.'}
-          </p>
-        </div>
-
-        {/* Segmented Control for Student Portal (Login / Signup) */}
-        {portal === 'student' && mode !== 'forgot' && (
-          <div className="grid grid-cols-2 rounded-lg bg-bg2 p-1 border border-subtle">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login');
-                setError(null);
-                setSuccess(null);
-              }}
-              className={`rounded-md py-2 text-xs font-semibold transition-all ${
-                mode === 'login'
-                  ? 'bg-panel text-cream shadow-xs border border-subtle'
-                  : 'text-cream-muted hover:text-cream'
-              }`}
-            >
-              Log in
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('signup');
-                setError(null);
-                setSuccess(null);
-              }}
-              className={`rounded-md py-2 text-xs font-semibold transition-all ${
-                mode === 'signup'
-                  ? 'bg-panel text-cream shadow-xs border border-subtle'
-                  : 'text-cream-muted hover:text-cream'
-              }`}
-            >
-              Sign up
-            </button>
+            )}
           </div>
         )}
 
-        {/* Notifications */}
-        {error && (
-          <div className="rounded-lg border border-negative/40 bg-negative/10 px-3.5 py-2.5 text-xs text-negative flex items-center gap-2">
-            <span>⚠</span>
-            <span>{error}</span>
-          </div>
-        )}
+        {portal === 'student' && mode === 'signup' && signupStep === 1 && (
+          <>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="label" htmlFor="studentName">
+                  Full Name <span className="text-negative" aria-hidden="true">*</span>
+                </label>
+                <input
+                  id="studentName"
+                  type="text"
+                  className={`input ${
+                    touched.name && !isNameValid
+                      ? 'border-negative focus:border-negative focus:ring-negative/25'
+                      : ''
+                  }`}
+                  placeholder="Your full name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  onBlur={() => markTouched('name')}
+                  aria-invalid={touched.name && !isNameValid}
+                  aria-describedby={touched.name && !isNameValid ? 'student-name-error' : undefined}
+                  required
+                  autoComplete="name"
+                />
+                {touched.name && !isNameValid && (
+                  <p id="student-name-error" className="mt-1 text-xs text-negative">
+                    Enter your full name.
+                  </p>
+                )}
+              </div>
 
-        {success && (
-          <div className="rounded-lg border border-positive/40 bg-positive/10 px-3.5 py-2.5 text-xs text-positive flex items-center gap-2">
-            <span>✓</span>
-            <span>{success}</span>
-          </div>
-        )}
-
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* ================= STUDENT FORM FIELDS ================= */}
-          {portal === 'student' && (
-            <>
-              {/* Full Name (Sign up only) */}
-              {mode === 'signup' && (
-                <div>
-                  <label className="label" htmlFor="studentName">
-                    Full Name <span className="text-negative">*</span>
-                  </label>
-                  <input
-                    id="studentName"
-                    type="text"
-                    className={`input ${
-                      touched.name && !isNameValid
-                        ? 'border-negative focus:border-negative ring-1 ring-negative/30'
-                        : ''
-                    }`}
-                    placeholder="Full name as it appears on your record"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    onBlur={() => markTouched('name')}
-                    required
-                    autoComplete="name"
-                  />
-                  {touched.name && !isNameValid && (
-                    <p className="text-[11px] text-negative mt-1">Full name is required.</p>
-                  )}
-                </div>
-              )}
-
-              {/* Student ID (Auto-formatted YYYY-XXXX) */}
               <div>
                 <label className="label" htmlFor="studentIdInput">
-                  Student ID <span className="text-negative">*</span>
+                  Student ID <span className="text-negative" aria-hidden="true">*</span>
                 </label>
                 <input
                   id="studentIdInput"
                   type="text"
-                  className={`input ${
+                  inputMode="numeric"
+                  maxLength={7}
+                  className={`input tabular-nums ${
                     touched.studentId && !isStudentIdValid
-                      ? 'border-negative focus:border-negative ring-1 ring-negative/30'
+                      ? 'border-negative focus:border-negative focus:ring-negative/25'
                       : ''
                   }`}
-                  placeholder={mode === 'signup' ? '2026-0001' : '2026-0001'}
+                  placeholder="e.g. 2312345"
                   value={studentId}
                   onChange={handleStudentIdChange}
                   onBlur={() => markTouched('studentId')}
+                  aria-invalid={touched.studentId && !isStudentIdValid}
+                  aria-describedby={
+                    touched.studentId && !isStudentIdValid ? 'student-id-error' : undefined
+                  }
                   required
-                  autoComplete={mode === 'signup' ? 'username' : 'username'}
+                  autoComplete="username"
                 />
                 {touched.studentId && !isStudentIdValid && (
-                  <p className="text-[11px] text-negative mt-1">
-                    Please enter a valid Student ID (e.g. 2026-0001).
+                  <p id="student-id-error" className="mt-1 text-xs text-negative">
+                    7 digits: 2-digit year + 5 digits (e.g. 2312345).
                   </p>
                 )}
               </div>
+            </div>
 
-              {/* Email Address (Sign up only) */}
-              {mode === 'signup' && (
-                <div>
-                  <label className="label" htmlFor="studentEmailInput">
-                    Email Address <span className="text-negative">*</span>
-                  </label>
-                  <input
-                    id="studentEmailInput"
-                    type="email"
-                    className={`input ${
-                      touched.studentEmail && !isStudentEmailValid
-                        ? 'border-negative focus:border-negative ring-1 ring-negative/30'
-                        : ''
-                    }`}
-                    placeholder="student@cetc.edu or personal email"
-                    value={studentEmail}
-                    onChange={(e) => setStudentEmail(e.target.value)}
-                    onBlur={() => markTouched('studentEmail')}
-                    required
-                    autoComplete="email"
-                  />
-                  {touched.studentEmail && !isStudentEmailValid && (
-                    <p className="text-[11px] text-negative mt-1">Please enter a valid email address.</p>
-                  )}
-                </div>
-              )}
-
-              {/* Degree Program & Year Level (Sign up only) */}
-              {mode === 'signup' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="label" htmlFor="programCode">
-                      Degree Program <span className="text-negative">*</span>
-                    </label>
-                    <select
-                      id="programCode"
-                      className="input py-2 cursor-pointer text-xs"
-                      value={programCode}
-                      onChange={(e) => setProgramCode(e.target.value)}
-                    >
-                      {programs.map((p) => (
-                        <option key={p.code} value={p.code}>
-                          {p.name} ({p.code})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="label" htmlFor="yearLevel">
-                      Year Level <span className="text-negative">*</span>
-                    </label>
-                    <select
-                      id="yearLevel"
-                      className="input py-2 cursor-pointer text-xs"
-                      value={yearLevel}
-                      onChange={(e) => setYearLevel(e.target.value)}
-                    >
-                      <option value="1">1st Year</option>
-                      <option value="2">2nd Year</option>
-                      <option value="3">3rd Year</option>
-                      <option value="4">4th Year</option>
-                    </select>
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-
-          {/* ================= STAFF FORM FIELDS ================= */}
-          {portal === 'staff' && (
-            <>
-              {/* Institutional Email */}
-              <div>
-                <label className="label" htmlFor="staffEmailInput">
-                  Institutional Email <span className="text-negative">*</span>
-                </label>
-                <input
-                  id="staffEmailInput"
-                  type="email"
-                  className={`input ${
-                    touched.staffEmail && !isStaffEmailValid
-                      ? 'border-negative focus:border-negative ring-1 ring-negative/30'
-                      : ''
-                  }`}
-                  placeholder="name@csu.edu.ph"
-                  value={staffEmail}
-                  onChange={(e) => setStaffEmail(e.target.value)}
-                  onBlur={() => markTouched('staffEmail')}
-                  required
-                  autoComplete="username email"
-                />
-                {touched.staffEmail && !isStaffEmailValid && (
-                  <p className="text-[11px] text-negative mt-1">
-                    Please enter a valid institutional email.
-                  </p>
-                )}
-              </div>
-            </>
-          )}
-
-          {/* Password Field (Common to both portals when not in forgot password mode) */}
-          {mode !== 'forgot' && (
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="label !mb-0" htmlFor="passwordInput">
-                  Password <span className="text-negative">*</span>
-                </label>
-                {mode === 'login' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('forgot');
-                      setError(null);
-                      setSuccess(null);
-                    }}
-                    className="text-xs text-brand-text hover:underline"
-                  >
-                    Forgot password?
-                  </button>
-                )}
-              </div>
-              <div className="relative">
-                <input
-                  id="passwordInput"
-                  type={showPassword ? 'text' : 'password'}
-                  className={`input pr-10 ${
-                    touched.password && !isPasswordValid
-                      ? 'border-negative focus:border-negative ring-1 ring-negative/30'
-                      : ''
-                  }`}
-                  placeholder={
-                    portal === 'student' && mode === 'signup'
-                      ? 'Create password (min 8 chars)'
-                      : 'Enter password'
-                  }
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  onBlur={() => markTouched('password')}
-                  required
-                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-cream-muted hover:text-cream"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showPassword ? (
-                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                      <line x1="1" y1="1" x2="23" y2="23" />
-                    </svg>
-                  ) : (
-                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                      <circle cx="12" cy="12" r="3" />
-                    </svg>
-                  )}
-                </button>
-              </div>
-
-              {portal === 'student' && mode === 'signup' && (
-                <div className="mt-1.5 flex items-center gap-1.5 text-xs">
-                  <svg
-                    className={`h-3.5 w-3.5 shrink-0 transition-colors ${
-                      password.length >= 8 ? 'text-positive' : 'text-muted-foreground'
-                    }`}
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <circle cx="8" cy="8" r="7" />
-                    <polyline points="5 8 7 10 11 6" />
-                  </svg>
-                  <span className={password.length >= 8 ? 'text-cream-dim' : 'text-muted-foreground'}>
-                    Must be at least 8 characters.
-                  </span>
-                </div>
-              )}
-
-              {touched.password && !isPasswordValid && mode !== 'signup' && (
-                <p className="text-[11px] text-negative mt-1">Password is required.</p>
+              <label className="label" htmlFor="studentEmailInput">
+                Email Address <span className="text-negative" aria-hidden="true">*</span>
+              </label>
+              <input
+                id="studentEmailInput"
+                type="email"
+                className={`input ${
+                  touched.studentEmail && !isStudentEmailValid
+                    ? 'border-negative focus:border-negative focus:ring-negative/25'
+                    : ''
+                }`}
+                placeholder="student@gmail.com"
+                value={studentEmail}
+                onChange={(e) => setStudentEmail(e.target.value)}
+                onBlur={() => markTouched('studentEmail')}
+                aria-invalid={touched.studentEmail && !isStudentEmailValid}
+                aria-describedby={
+                  touched.studentEmail && !isStudentEmailValid ? 'student-email-error' : undefined
+                }
+                required
+                autoComplete="email"
+              />
+              {touched.studentEmail && !isStudentEmailValid && (
+                <p id="student-email-error" className="mt-1 text-xs text-negative">
+                  Enter a valid email address.
+                </p>
               )}
             </div>
-          )}
+          </>
+        )}
 
-          {/* Submit Button */}
-          <button type="submit" className="btn w-full mt-2" disabled={busy}>
-            {busy
-              ? mode === 'signup'
-                ? 'Creating account…'
-                : mode === 'forgot'
-                ? 'Sending link…'
-                : 'Signing in…'
-              : mode === 'signup'
-              ? 'Create student account'
-              : mode === 'forgot'
-              ? 'Send reset link'
-              : portal === 'student'
-              ? 'Sign in to Student Portal'
-              : 'Sign in to Staff Portal'}
-          </button>
+        {portal === 'student' && mode === 'signup' && signupStep === 2 && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="label" htmlFor="programCode">
+                Degree Program <span className="text-negative" aria-hidden="true">*</span>
+              </label>
+              <select
+                id="programCode"
+                className="input cursor-pointer"
+                value={programCode}
+                onChange={(e) => setProgramCode(e.target.value)}
+              >
+                {programs.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.name} ({p.code})
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          {/* Footer Links & Switchers */}
-          {portal === 'student' && mode === 'login' && (
-            <p className="text-center text-xs text-cream-muted pt-1">
-              Don&apos;t have an account?{' '}
+            <div>
+              <label className="label" htmlFor="yearLevel">
+                Year Level <span className="text-negative" aria-hidden="true">*</span>
+              </label>
+              <select
+                id="yearLevel"
+                className="input cursor-pointer"
+                value={yearLevel}
+                onChange={(e) => setYearLevel(e.target.value)}
+              >
+                <option value="1">1st Year</option>
+                <option value="2">2nd Year</option>
+                <option value="3">3rd Year</option>
+                <option value="4">4th Year</option>
+              </select>
+            </div>
+          </div>
+        )}
+
+        {/* ================= STAFF FIELDS ================= */}
+        {portal === 'staff' && (mode === 'login' || (mode === 'forgot' && forgotStep === 1)) && (
+          <div>
+            <label className="label" htmlFor="staffEmailInput">
+              Email Address <span className="text-negative" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="staffEmailInput"
+              type="email"
+              className={`input ${
+                touched.staffEmail && !isStaffEmailValid
+                  ? 'border-negative focus:border-negative focus:ring-negative/25'
+                  : ''
+              }`}
+              placeholder="name@gmail.com"
+              value={staffEmail}
+              onChange={(e) => setStaffEmail(e.target.value)}
+              onBlur={() => markTouched('staffEmail')}
+              aria-invalid={touched.staffEmail && !isStaffEmailValid}
+              aria-describedby={
+                touched.staffEmail && !isStaffEmailValid ? 'staff-email-error' : undefined
+              }
+              required
+              autoComplete="username email"
+            />
+            {touched.staffEmail && !isStaffEmailValid && (
+              <p id="staff-email-error" className="mt-1.5 text-xs text-negative">
+                Enter a valid email address.
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* ================= OTP CODE FIELD (SIGNUP STEP 3 / FORGOT STEP 2) ================= */}
+        {((portal === 'student' && mode === 'signup' && signupStep === 3) ||
+          (mode === 'forgot' && forgotStep === 2)) && (
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label className="label !mb-0" htmlFor="otpCodeInput">
+                6-Digit Verification Code <span className="text-negative" aria-hidden="true">*</span>
+              </label>
               <button
                 type="button"
-                onClick={() => {
-                  setMode('signup');
-                  setError(null);
-                }}
-                className="text-brand-text font-semibold hover:underline"
+                onClick={handleResendCode}
+                disabled={resendBusy || busy}
+                className="rounded-md px-1.5 py-0.5 text-xs font-medium text-primary underline-offset-4 hover:underline disabled:opacity-60"
               >
-                Sign up
+                {resendBusy ? 'Sending…' : 'Resend code'}
               </button>
-            </p>
-          )}
+            </div>
+            <input
+              id="otpCodeInput"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              className={`input font-mono text-center text-base tracking-[0.25em] tabular-nums ${
+                touched.otpCode && !isOtpValid
+                  ? 'border-negative focus:border-negative focus:ring-negative/25'
+                  : ''
+              }`}
+              placeholder="000000"
+              value={otpCode}
+              onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              onBlur={() => markTouched('otpCode')}
+              aria-invalid={touched.otpCode && !isOtpValid}
+              aria-describedby={touched.otpCode && !isOtpValid ? 'otp-code-error' : undefined}
+              required
+            />
+            {touched.otpCode && !isOtpValid && (
+              <p id="otp-code-error" className="mt-1.5 text-xs text-negative">
+                Enter the 6-digit code sent to {verifiedEmail || 'your email'}.
+              </p>
+            )}
+          </div>
+        )}
 
-          {portal === 'student' && mode === 'signup' && (
-            <p className="text-center text-xs text-cream-muted pt-1">
-              Already have an account?{' '}
+        {/* ================= PASSWORD FIELD ================= */}
+        {(mode === 'login' ||
+          (portal === 'student' && mode === 'signup' && signupStep === 2) ||
+          (mode === 'forgot' && forgotStep === 2)) && (
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label className="label !mb-0" htmlFor="passwordInput">
+                {mode === 'forgot' ? 'New Password' : 'Password'}{' '}
+                <span className="text-negative" aria-hidden="true">*</span>
+              </label>
+              {mode === 'login' ? (
+                <button
+                  type="button"
+                  onClick={() => switchMode('forgot')}
+                  className="rounded-md px-1.5 py-0.5 text-xs font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  Forgot password?
+                </button>
+              ) : (
+                <span
+                  id="password-hint"
+                  className={`inline-flex items-center gap-1 text-xs ${
+                    password.length >= 8
+                      ? 'font-medium text-positive'
+                      : touched.password
+                      ? 'text-negative'
+                      : 'text-zinc-600'
+                  }`}
+                >
+                  <IconCheck className="h-3.5 w-3.5 shrink-0" />
+                  <span>8+ characters</span>
+                </span>
+              )}
+            </div>
+
+            <div className="relative">
+              <input
+                id="passwordInput"
+                type={showPassword ? 'text' : 'password'}
+                className={`input pr-12 ${
+                  touched.password && !isPasswordValid
+                    ? 'border-negative focus:border-negative focus:ring-negative/25'
+                    : ''
+                }`}
+                placeholder={
+                  mode === 'signup' || mode === 'forgot'
+                    ? 'At least 8 characters'
+                    : 'Enter password'
+                }
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onBlur={() => markTouched('password')}
+                aria-invalid={touched.password && !isPasswordValid}
+                aria-describedby={
+                  mode === 'signup' || mode === 'forgot'
+                    ? 'password-hint'
+                    : touched.password && !isPasswordValid
+                    ? 'password-error'
+                    : undefined
+                }
+                required
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              />
               <button
                 type="button"
-                onClick={() => {
-                  setMode('login');
-                  setError(null);
-                }}
-                className="text-brand-text font-semibold hover:underline"
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-0.5 top-1/2 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-lg text-zinc-600 transition-colors hover:text-foreground"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
-                Log in
+                {showPassword ? (
+                  <IconEyeSlash className="h-4 w-4" />
+                ) : (
+                  <IconEye className="h-4 w-4" />
+                )}
               </button>
-            </p>
-          )}
+            </div>
 
-          {mode === 'forgot' && (
+            {touched.password && !isPasswordValid && mode === 'login' && (
+              <p id="password-error" className="mt-1.5 text-xs text-negative">
+                Enter your password.
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* ================= PRIMARY ACTIONS ================= */}
+        {(portal === 'student' && mode === 'signup' && signupStep > 1) ||
+        (mode === 'forgot' && forgotStep === 2) ? (
+          <div className="flex items-center gap-2.5 pt-1">
             <button
               type="button"
               onClick={() => {
-                setMode('login');
+                if (mode === 'signup') {
+                  setSignupStep(signupStep === 3 ? 2 : 1);
+                } else {
+                  setForgotStep(1);
+                }
                 setError(null);
                 setSuccess(null);
               }}
-              className="w-full text-center text-xs text-cream-muted hover:text-cream mt-2"
+              className="btn-outline shrink-0"
+              disabled={busy}
             >
-              ← Back to login
+              <IconArrowLeft className="h-4 w-4" />
+              <span>Back</span>
             </button>
-          )}
-        </form>
+            <button type="submit" className="btn flex-1" disabled={busy}>
+              {mode === 'signup'
+                ? signupStep === 2
+                  ? busy
+                    ? 'Sending code…'
+                    : 'Send verification code'
+                  : busy
+                  ? 'Verifying…'
+                  : 'Verify & create account'
+                : busy
+                ? 'Resetting password…'
+                : 'Verify & reset password'}
+            </button>
+          </div>
+        ) : (
+          <div className="pt-1">
+            <button type="submit" className="btn w-full" disabled={busy}>
+              {busy
+                ? mode === 'forgot'
+                  ? 'Sending code…'
+                  : 'Signing in…'
+                : mode === 'signup'
+                ? 'Continue'
+                : mode === 'forgot'
+                ? 'Send reset code'
+                : portal === 'student'
+                ? 'Sign in to Student Portal'
+                : 'Sign in to Staff Portal'}
+            </button>
+          </div>
+        )}
 
-      </div>
+        {/* ================= SINGLE FOOTER LINE (MATCHED ACROSS MODES) ================= */}
+        <div className="border-t border-border pt-3 text-center text-xs text-zinc-600">
+          {mode === 'forgot' ? (
+            <button
+              type="button"
+              onClick={() => switchMode('login')}
+              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-semibold text-primary underline-offset-4 hover:underline"
+            >
+              <IconArrowLeft className="h-3.5 w-3.5" />
+              <span>Back to sign in</span>
+            </button>
+          ) : portal === 'student' ? (
+            mode === 'login' ? (
+              <p>
+                New student?{' '}
+                <button
+                  type="button"
+                  onClick={() => switchMode('signup')}
+                  className="rounded-md px-1 py-0.5 font-semibold text-primary underline-offset-4 hover:underline"
+                >
+                  Create an account
+                </button>
+              </p>
+            ) : (
+              <p>
+                Already registered?{' '}
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className="rounded-md px-1 py-0.5 font-semibold text-primary underline-offset-4 hover:underline"
+                >
+                  Sign in
+                </button>
+              </p>
+            )
+          ) : (
+            <p className="py-0.5 text-zinc-600">
+              Staff accounts are provisioned by the college dean.
+            </p>
+          )}
+        </div>
+      </form>
     </div>
   );
 }

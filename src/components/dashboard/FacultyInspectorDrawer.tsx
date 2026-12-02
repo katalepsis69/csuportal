@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { DeanFacultyRow } from './DeanFacultyTable';
 import PdfDownloadButton from '@/components/PdfDownloadButton';
+import { IconX } from '@/components/icons';
 import { getFacultyDetail, type FacultyDetail } from '@/lib/actions/dean';
 
 function getInitials(name: string) {
@@ -89,7 +90,7 @@ export function FacultyInspectorDrawer({
     >
       <div
         onClick={onClose}
-        className="fixed inset-0 bg-black/40 2xl:hidden pointer-events-auto"
+        className="fixed inset-0 bg-black/40 pointer-events-auto"
         aria-hidden="true"
       />
 
@@ -106,10 +107,7 @@ export function FacultyInspectorDrawer({
               title="Close panel"
               aria-label="Close dossier"
             >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
+              <IconX className="w-4 h-4" />
             </button>
           </div>
 

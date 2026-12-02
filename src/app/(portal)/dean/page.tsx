@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
+import { getSemesters } from '@/lib/cache';
 import { requireRole } from '@/lib/auth';
-import { AvgBar, SentimentPie } from '@/components/Charts';
+import { AvgBar, SentimentPie } from '@/components/Charts.client';
 import PdfDownloadButton from '@/components/PdfDownloadButton';
 import { DbNotice } from '@/components/DbNotice';
 import { semesterIsOpen, type DeanOverview, type Semester } from '@/lib/types';
@@ -28,18 +29,21 @@ export default async function DeanPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireRole('dean', 'admin');
-  const { sem } = await searchParams;
+  const { sem, view } = await searchParams;
+  const rosterOnly = view === 'roster';
   const supabase = await createClient();
 
   const semesterId = typeof sem === 'string' ? sem : null;
   const [
+    _profile,
     { data: semesters, error: semestersError },
     { data, error },
   ] = await Promise.all([
-    supabase.from('semesters').select('*').order('academic_year', { ascending: false }),
+    requireRole('dean', 'admin'),
+    getSemesters(),
     supabase.rpc('rpc_dean_overview', { p_semester_id: semesterId }),
   ]);
+  void _profile;
 
   const loadError = semestersError ?? error;
   if (loadError) {
@@ -97,7 +101,7 @@ export default async function DeanPage({
   const noData = facultyRows.length === 0;
 
   return (
-    <div className="space-y-8 min-w-0 2xl:pr-[440px]">
+    <div className="space-y-8 min-w-0">
       <header className="pb-6 border-b border-border">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div>
@@ -108,7 +112,7 @@ export default async function DeanPage({
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-medium border flex items-center gap-1 ${
                   periodOpen
-                    ? 'bg-positive/10 text-positive border-positive/25'
+                    ? 'bg-tint-sage text-positive border-tint-sage-border'
                     : 'bg-muted text-muted-foreground border-border'
                 }`}
               >
@@ -134,11 +138,12 @@ export default async function DeanPage({
 
           <div className="flex flex-wrap items-center gap-2.5">
             <form method="get" className="flex items-center gap-1.5">
+              {rosterOnly && <input type="hidden" name="view" value="roster" />}
               <select
                 name="sem"
                 aria-label="Select semester"
                 defaultValue={semesterId ?? ''}
-                className="appearance-none bg-card border border-border hover:border-brand/40 text-xs font-medium text-foreground px-3.5 py-2.5 rounded-xl focus:border-brand transition-colors cursor-pointer"
+                className="min-h-11 appearance-none bg-card border border-border hover:border-brand/40 text-xs font-medium text-foreground px-3.5 py-2 rounded-xl focus:border-brand transition-colors cursor-pointer"
               >
                 <option value="">Current semester</option>
                 {semestersList.map((s) => (
@@ -148,7 +153,7 @@ export default async function DeanPage({
                   </option>
                 ))}
               </select>
-              <button type="submit" className="btn-outline px-3 py-1.5 text-xs">
+              <button type="submit" className="btn-outline min-h-11 px-3.5 py-2 text-xs">
                 Filter
               </button>
             </form>
@@ -174,26 +179,29 @@ export default async function DeanPage({
         </div>
       )}
 
-      <section className="grid grid-cols-12 gap-5">
+      {!rosterOnly && (
+      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-4">
         {/* College mean */}
-        <div className="col-span-12 xl:col-span-5 p-5 sm:p-6 rounded-2xl bg-card border border-border">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs uppercase tracking-wider text-muted-foreground">
-              College Mean Faculty Appraisal
-            </span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-brand/10 text-brand-text border border-brand/30">
-              {rated.length} rated faculty
-            </span>
-          </div>
+        <div className="xl:col-span-4 p-5 rounded-2xl bg-card border border-border flex flex-col justify-between">
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <span className="text-xs uppercase tracking-wider text-muted-foreground">
+                College Mean Appraisal
+              </span>
+              <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-tint-maroon text-primary border border-tint-maroon-border">
+                {rated.length} rated faculty
+              </span>
+            </div>
 
-          <div className="flex items-baseline gap-2.5 mt-1">
-            <span className="font-display font-bold text-4xl text-foreground tracking-tight tabular-nums">
-              {collegeMean ?? '—'}
-            </span>
-            <span className="text-sm text-muted-foreground">/ 5.00</span>
-            <span className="ml-2 text-xs font-medium text-muted-foreground">
-              {ratingLabel(collegeMean ? Number(collegeMean) : null)}
-            </span>
+            <div className="flex items-baseline gap-2.5 mt-1">
+              <span className="font-display font-bold text-4xl text-foreground tracking-tight tabular-nums">
+                {collegeMean ?? '—'}
+              </span>
+              <span className="text-sm text-muted-foreground">/ 5.00</span>
+              <span className="ml-2 text-xs font-medium text-muted-foreground">
+                {ratingLabel(collegeMean ? Number(collegeMean) : null)}
+              </span>
+            </div>
           </div>
 
           <div className="mt-4 pt-3.5 border-t border-border space-y-2.5">
@@ -220,18 +228,18 @@ export default async function DeanPage({
         </div>
 
         {/* Participation */}
-        <div className="col-span-12 sm:col-span-6 xl:col-span-3 p-5 sm:p-6 rounded-2xl bg-card border border-border flex flex-col justify-between">
+        <div className="xl:col-span-3 p-5 rounded-2xl bg-card border border-border flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <span className="text-xs uppercase tracking-wider text-muted-foreground">
                 Student Participation
               </span>
-              <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded border border-border">
+              <span className="shrink-0 text-[10px] font-medium text-slate-text bg-tint-slate px-2 py-0.5 rounded border border-tint-slate-border">
                 {participation.enrolled} enrolled
               </span>
             </div>
-            <div className="flex items-center justify-between mt-1">
-              <div>
+            <div className="flex items-center justify-between gap-3 mt-1">
+              <div className="min-w-0">
                 <span className="font-display font-bold text-3xl text-foreground tracking-tight tabular-nums">
                   {participationPct != null ? `${participationPct}%` : '—'}
                 </span>
@@ -275,14 +283,16 @@ export default async function DeanPage({
             </div>
           </div>
 
-          <div className="mt-4 pt-2.5 border-t border-border flex items-center justify-between text-[11px] text-muted-foreground">
-            <span>{participation.total_evals} evaluations</span>
+          <div className="mt-4 pt-2.5 border-t border-border flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+            <span>
+              {participation.total_evals} evaluation{participation.total_evals === 1 ? '' : 's'}
+            </span>
             <span>{periodOpen ? 'Window open' : 'Window closed'}</span>
           </div>
         </div>
 
         {/* Sentiment ratio */}
-        <div className="col-span-12 sm:col-span-6 xl:col-span-2 p-5 rounded-2xl bg-card border border-border flex flex-col justify-between">
+        <div className="xl:col-span-3 p-5 rounded-2xl bg-card border border-border flex flex-col justify-between">
           <div>
             <span className="text-xs uppercase tracking-wider text-muted-foreground block mb-2">
               Sentiment Ratio
@@ -321,7 +331,7 @@ export default async function DeanPage({
                   />
                 </svg>
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="font-display font-bold text-2xl text-foreground tracking-tight tabular-nums">
                   {sentimentTotal > 0 ? `${posPct}%` : '—'}
                 </span>
@@ -330,7 +340,7 @@ export default async function DeanPage({
             </div>
           </div>
 
-          <div className="space-y-1 mt-3 pt-2 border-t border-border text-[10px]">
+          <div className="space-y-1 mt-3 pt-2 border-t border-border text-[11px]">
             {(
               [
                 ['Positive', sentiment.positive, posPct, 'bg-positive'],
@@ -338,7 +348,7 @@ export default async function DeanPage({
                 ['Critical', sentiment.negative, negPct, 'bg-negative'],
               ] as const
             ).map(([name, count, share, dot]) => (
-              <div key={name} className="flex items-center justify-between">
+              <div key={name} className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-muted-foreground">
                   <span className={`w-2 h-2 rounded-full ${dot}`} /> {name}
                 </span>
@@ -351,9 +361,9 @@ export default async function DeanPage({
         </div>
 
         {/* Review queue */}
-        <div className="col-span-12 xl:col-span-2 p-5 rounded-2xl bg-card border border-border flex flex-col justify-between">
+        <div className="xl:col-span-2 p-5 rounded-2xl bg-card border border-border flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between gap-2 mb-2">
               <span className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">
                 Review Queue
               </span>
@@ -372,13 +382,14 @@ export default async function DeanPage({
           <div className="mt-3 pt-2.5 border-t border-border">
             <a
               href="#roster"
-              className="block w-full text-center py-1.5 rounded-lg bg-muted hover:bg-accent text-xs font-medium text-foreground transition-colors"
+              className="flex min-h-11 w-full items-center justify-center rounded-lg bg-muted hover:bg-accent px-3 py-2 text-xs font-medium text-foreground transition-colors text-center"
             >
               Jump to roster
             </a>
           </div>
         </div>
       </section>
+      )}
 
       <section id="roster" className="space-y-4">
         <DeanFacultyTable
@@ -390,69 +401,72 @@ export default async function DeanPage({
         />
       </section>
 
-      <section className="grid gap-5 lg:grid-cols-2">
-        <div className="card">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-sm font-semibold text-foreground">Faculty Score Comparison</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Mean rating per instructor across evaluated classes
-              </p>
+      {!rosterOnly && (
+        <>
+          <section className="grid gap-5 lg:grid-cols-2">
+            <div className="card">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">Faculty Score Comparison</h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Mean rating per instructor across evaluated classes
+                  </p>
+                </div>
+                <span className="rounded-md bg-muted px-2.5 py-1 text-[10px] text-muted-foreground border border-border">
+                  Scale 1-5
+                </span>
+              </div>
+              <AvgBar
+                data={(overview?.faculty ?? []).map((f) => ({
+                  name: f.full_name.split(' ')[0] ?? f.full_name,
+                  value: f.overall,
+                }))}
+              />
             </div>
-            <span className="rounded-md bg-muted px-2.5 py-1 text-[10px] text-muted-foreground border border-border">
-              Scale 1-5
-            </span>
-          </div>
-          <AvgBar
-            data={(overview?.faculty ?? []).map((f) => ({
-              name: f.full_name.split(' ')[0] ?? f.full_name,
-              value: f.overall,
-            }))}
-          />
-        </div>
 
-        <div className="card">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-sm font-semibold text-foreground">Criteria Averages</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Mean score per evaluation criterion
-              </p>
+            <div className="card">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">Criteria Averages</h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Mean score per evaluation criterion
+                  </p>
+                </div>
+                <span className="rounded-md bg-muted px-2.5 py-1 text-[10px] text-muted-foreground border border-border">
+                  Aggregated
+                </span>
+              </div>
+              <AvgBar
+                data={(overview?.per_criterion ?? []).map((c) => ({
+                  name: c.category,
+                  value: c.avg_rating,
+                }))}
+              />
             </div>
-            <span className="rounded-md bg-muted px-2.5 py-1 text-[10px] text-muted-foreground border border-border">
-              Aggregated
-            </span>
-          </div>
-          <AvgBar
-            data={(overview?.per_criterion ?? []).map((c) => ({
-              name: c.category,
-              value: c.avg_rating,
-            }))}
-          />
-        </div>
-      </section>
+          </section>
 
-      <section className="card flex flex-col sm:flex-row items-center justify-between gap-6">
-        <div className="max-w-md space-y-2">
-          <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-positive" />
-            <h3 className="text-sm font-semibold text-foreground">Student Feedback Sentiment</h3>
-          </div>
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            Lexicon classification (English and Tagalog, including Taglish) of the optional comment
-            field. Labels are computed server-side at submit, and comments are stored in a table with
-            no link to the student who wrote them.
-          </p>
-          <div className="mt-3 flex items-center gap-3 text-xs tabular-nums">
-            <span className="text-positive font-semibold">{sentiment.positive} Positive</span>
-            <span className="text-muted-foreground">{sentiment.neutral} Neutral</span>
-            <span className="text-negative font-semibold">{sentiment.negative} Critical</span>
-          </div>
-        </div>
-        <div className="w-52 shrink-0">
-          <SentimentPie counts={sentiment} />
-        </div>
-      </section>
+          <section className="card flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+            <div className="max-w-md space-y-2">
+              <div className="flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-positive" />
+                <h3 className="text-sm font-semibold text-foreground">Student Feedback Sentiment</h3>
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Automatic tone summary (English and Tagalog) of optional student comments. Written
+                remarks are saved separately from student identities.
+              </p>
+              <div className="mt-3 flex items-center gap-3 text-xs tabular-nums">
+                <span className="text-positive font-semibold">{sentiment.positive} Positive</span>
+                <span className="text-muted-foreground">{sentiment.neutral} Neutral</span>
+                <span className="text-negative font-semibold">{sentiment.negative} Critical</span>
+              </div>
+            </div>
+            <div className="w-full sm:w-80 shrink-0">
+              <SentimentPie counts={sentiment} />
+            </div>
+          </section>
+        </>
+      )}
     </div>
   );
 }

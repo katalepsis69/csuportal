@@ -1,0 +1,16 @@
+{
+  "name": "CSU CETC Faculty Evaluation Portal",
+  "short_name": "CSU CETC",
+  "description": "Faculty evaluation system for Cotabato State University - CETC.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#faf8f5",
+  "theme_color": "#7f1d1d",
+  "icons": [
+    {
+      "src": "/csu-cetc-logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

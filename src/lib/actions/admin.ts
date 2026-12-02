@@ -1,10 +1,11 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { dropListCache } from '@/lib/cache';
 import { createClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/auth';
 
-export type AdminActionResult = { error?: string };
+export type AdminActionResult = { ok?: boolean; error?: string };
 
 type FormDataLike = FormData;
 
@@ -13,12 +14,25 @@ function str(fd: FormDataLike, key: string): string {
 }
 
 async function adminClient() {
-  await requireRole('admin'); // RLS also enforces this — belt and suspenders
+  await requireRole('dean', 'admin'); // RLS also enforces this — belt and suspenders
   return createClient();
+}
+
+async function serviceClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  const { createClient: createAdmin } = await import('@supabase/supabase-js');
+  return createAdmin(url, key, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
 }
 
 function refresh() {
   revalidatePath('/admin');
+  // Admin mutations are the only writers for the memoised semester list and
+  // faculty picker, so the memo has to go with the rendered page.
+  dropListCache();
 }
 
 /**
@@ -36,7 +50,7 @@ async function run(
   const message = error?.message ?? null;
   await supabase.from('admin_audit').insert({ action, details, error: message });
   refresh();
-  return message ? { error: message } : {};
+  return message ? { error: message } : { ok: true };
 }
 
 // ── semesters / eval period ──────────────────────────────────
@@ -173,4 +187,220 @@ export async function adminDelete(_prev: AdminActionResult, fd: FormDataLike) {
   const supabase = await adminClient();
   return run(supabase, 'delete', { table, id: str(fd, 'id') }, () =>
     supabase.from(table).delete().eq('id', str(fd, 'id')));
+}
+
+// ── staff provisioning & role management ─────────────────────
+
+const STAFF_ROLES = new Set(['faculty', 'dean'] as const);
+const ALL_ROLES = new Set(['student', 'faculty', 'dean'] as const);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function createStaffAccount(_prev: AdminActionResult, fd: FormDataLike) {
+  const supabase = await adminClient();
+  const fullName = str(fd, 'full_name');
+  const email = str(fd, 'email').toLowerCase();
+  const role = str(fd, 'role');
+  const programId = str(fd, 'program_id') || null;
+  const semesterId = str(fd, 'semester_id') || null;
+  const sectionId = str(fd, 'section_id') || null;
+  const subjectId = str(fd, 'subject_id') || null;
+  const password = String(fd.get('password') ?? '');
+
+  return run(
+    supabase,
+    'create_staff_account',
+    { email, role, full_name: fullName, program_id: programId, subject_id: subjectId },
+    async () => {
+      if (!fullName || fullName.length > 120) {
+        return { error: { message: 'Enter a full name (120 characters or fewer).' } };
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return { error: { message: 'Enter a valid email address.' } };
+      }
+      if (!STAFF_ROLES.has(role as 'faculty' | 'dean')) {
+        return { error: { message: 'Choose Faculty or Dean.' } };
+      }
+      if (programId && !UUID_RE.test(programId)) {
+        return { error: { message: 'Invalid program selected.' } };
+      }
+      if ((sectionId && !subjectId) || (!sectionId && subjectId)) {
+        return {
+          error: {
+            message: 'Select both a section and a subject for the initial class assignment, or leave both blank.',
+          },
+        };
+      }
+      if (sectionId && !UUID_RE.test(sectionId)) {
+        return { error: { message: 'Invalid section selected.' } };
+      }
+      if (subjectId && !UUID_RE.test(subjectId)) {
+        return { error: { message: 'Invalid subject selected.' } };
+      }
+      if (password.length < 8) {
+        return { error: { message: 'Temporary password must be at least 8 characters.' } };
+      }
+
+      const service = await serviceClient();
+      if (!service) {
+        return { error: { message: 'Server provisioning key is not configured.' } };
+      }
+
+      let assignSemesterId: string | null = null;
+      if (role === 'faculty' && sectionId && subjectId) {
+        if (semesterId && UUID_RE.test(semesterId)) {
+          assignSemesterId = semesterId;
+        } else {
+          const { data: curSem } = await service
+            .from('semesters')
+            .select('id')
+            .eq('is_current', true)
+            .maybeSingle();
+          assignSemesterId = curSem?.id ?? null;
+        }
+        if (!assignSemesterId) {
+          return {
+            error: {
+              message: 'No current semester is active yet. Set a current semester first or leave initial class blank.',
+            },
+          };
+        }
+
+        const { data: existingLoad } = await service
+          .from('section_subjects')
+          .select('id')
+          .eq('semester_id', assignSemesterId)
+          .eq('section_id', sectionId)
+          .eq('subject_id', subjectId)
+          .maybeSingle();
+        if (existingLoad) {
+          return {
+            error: {
+              message: 'That section and subject already have an assigned instructor for the current semester.',
+            },
+          };
+        }
+      }
+
+      const { data: created, error: createErr } = await service.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: { role, full_name: fullName },
+      });
+
+      if (createErr || !created?.user?.id) {
+        const msg = createErr?.message ?? 'Could not create account.';
+        if (msg.includes('already registered') || msg.includes('already exists')) {
+          return { error: { message: 'An account with this email already exists. Adjust their role below instead.' } };
+        }
+        return { error: { message: msg } };
+      }
+
+      // handle_new_user() defaults every new user to 'student'; apply role + designated program.
+      const { error: profileErr } = await service
+        .from('profiles')
+        .update({ role, full_name: fullName, program_id: programId })
+        .eq('id', created.user.id);
+
+      if (profileErr) return { error: profileErr };
+
+      if (role === 'faculty' && assignSemesterId && sectionId && subjectId) {
+        const { error: loadErr } = await service.from('section_subjects').insert({
+          semester_id: assignSemesterId,
+          section_id: sectionId,
+          subject_id: subjectId,
+          faculty_id: created.user.id,
+        });
+        if (loadErr) return { error: loadErr };
+      }
+
+      return { error: null };
+    },
+  );
+}
+
+export async function updateUserRole(_prev: AdminActionResult, fd: FormDataLike) {
+  const currentAdmin = await requireRole('dean', 'admin');
+  const supabase = await adminClient();
+  const id = str(fd, 'id');
+  const role = str(fd, 'role');
+
+  return run(supabase, 'update_user_role', { id, role }, async () => {
+    if (!UUID_RE.test(id)) {
+      return { error: { message: 'Invalid user ID.' } };
+    }
+    if (!ALL_ROLES.has(role as 'student' | 'faculty' | 'dean')) {
+      return { error: { message: 'Invalid role selected.' } };
+    }
+    if (id === currentAdmin.id && role !== 'dean') {
+      return { error: { message: 'You cannot remove your own dean role while signed in.' } };
+    }
+
+    const service = await serviceClient();
+    if (!service) {
+      return { error: { message: 'Server provisioning key is not configured.' } };
+    }
+
+    const { error } = await service.from('profiles').update({ role }).eq('id', id);
+    if (error) return { error };
+    return { error: null };
+  });
+}
+
+export async function updateUserAccount(_prev: AdminActionResult, fd: FormDataLike) {
+  const currentAdmin = await requireRole('dean', 'admin');
+  const supabase = await adminClient();
+  const id = str(fd, 'id');
+  const fullName = str(fd, 'full_name');
+  const role = str(fd, 'role');
+  const programId = str(fd, 'program_id') || null;
+  const password = String(fd.get('password') ?? '');
+
+  return run(
+    supabase,
+    'update_user_account',
+    { id, full_name: fullName, role, program_id: programId, password_reset: password.length > 0 },
+    async () => {
+      if (!UUID_RE.test(id)) {
+        return { error: { message: 'Invalid user ID.' } };
+      }
+      if (!fullName || fullName.length > 120) {
+        return { error: { message: 'Enter a full name (120 characters or fewer).' } };
+      }
+      if (!ALL_ROLES.has(role as 'student' | 'faculty' | 'dean')) {
+        return { error: { message: 'Invalid role selected.' } };
+      }
+      if (id === currentAdmin.id && role !== 'dean') {
+        return { error: { message: 'You cannot remove your own dean role while signed in.' } };
+      }
+      if (programId && !UUID_RE.test(programId)) {
+        return { error: { message: 'Invalid program selected.' } };
+      }
+      if (password.length > 0 && password.length < 8) {
+        return { error: { message: 'New password must be at least 8 characters.' } };
+      }
+
+      const service = await serviceClient();
+      if (!service) {
+        return { error: { message: 'Server provisioning key is not configured.' } };
+      }
+
+      const { error: profileErr } = await service
+        .from('profiles')
+        .update({ full_name: fullName, role, program_id: programId })
+        .eq('id', id);
+      if (profileErr) return { error: profileErr };
+
+      const authUpdate: { password?: string; user_metadata: { full_name: string; role: string } } = {
+        user_metadata: { full_name: fullName, role },
+      };
+      if (password.length >= 8) {
+        authUpdate.password = password;
+      }
+      const { error: authErr } = await service.auth.admin.updateUserById(id, authUpdate);
+      if (authErr) return { error: authErr };
+
+      return { error: null };
+    },
+  );
 }

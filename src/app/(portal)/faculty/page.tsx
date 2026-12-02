@@ -1,8 +1,9 @@
 import { createClient } from '@/lib/supabase/server';
+import { getSemesters } from '@/lib/cache';
 import { requireRole } from '@/lib/auth';
 import PdfDownloadButton from '@/components/PdfDownloadButton';
 import { DbNotice } from '@/components/DbNotice';
-import { AvgBar, SentimentPie } from '@/components/Charts';
+import { AvgBar, SentimentPie } from '@/components/Charts.client';
 import type { FacultyOverview, Semester } from '@/lib/types';
 import {
   StaffScaffold,
@@ -20,16 +21,17 @@ export default async function FacultyPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const profile = await requireRole('faculty');
   const { sem } = await searchParams;
   const supabase = await createClient();
 
   const semesterId = typeof sem === 'string' && sem ? sem : null;
   const [
+    profile,
     { data: semesters, error: semestersError },
     { data, error },
   ] = await Promise.all([
-    supabase.from('semesters').select('*').order('academic_year', { ascending: false }),
+    requireRole('faculty'),
+    getSemesters(),
     supabase.rpc('rpc_faculty_overview', { p_semester_id: semesterId }),
   ]);
 
@@ -104,7 +106,7 @@ export default async function FacultyPage({
       label: 'Assigned classes',
       value: String(classes.length),
       sublabel: semesterLabel,
-      color: 'var(--primary)',
+      color: 'var(--slate-text)',
       icon: <IconGearLine className="h-4 w-4" />,
     },
   ];
@@ -198,7 +200,7 @@ export default async function FacultyPage({
                   : `${sentiment.positive} positive · ${sentiment.neutral} neutral · ${sentiment.negative} critical`}
               </p>
             </div>
-            <div className="w-full h-36 flex items-center justify-center">
+            <div className="w-full">
               <SentimentPie counts={sentiment} />
             </div>
           </div>

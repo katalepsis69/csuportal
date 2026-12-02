@@ -80,7 +80,7 @@ export function TactileRatingGroup({
               className={`min-h-11 min-w-11 py-2.5 sm:py-3 rounded-lg text-sm sm:text-base font-bold transition-colors duration-150 cursor-pointer select-none active:scale-[0.98] ${
                 isSelected
                   ? 'bg-primary text-primary-foreground font-semibold border border-primary shadow-xs'
-                  : 'bg-card border border-border text-foreground hover:bg-muted/80 hover:border-primary/40 shadow-xs'
+                  : 'bg-card border border-border text-foreground hover:bg-tint-maroon hover:border-tint-maroon-border hover:text-primary shadow-xs'
               }`}
             >
               {n}

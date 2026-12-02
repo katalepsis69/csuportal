@@ -7,6 +7,7 @@ import SignaturePad, { type Strokes } from '@/components/SignaturePad';
 import { saveDraft, submitEvaluation } from '@/lib/actions/evaluation';
 import { TactileRatingGroup } from '@/components/TactileRatingGroup';
 import { EvaluationProgressCapsule } from '@/components/EvaluationProgressCapsule';
+import { IconArrowRight, IconFloppyDisk, IconGraduationCap } from '@/components/icons';
 import type { SentimentResult } from '@/lib/sentiment';
 
 type Question = { id: string; text: string; category: string };
@@ -168,7 +169,7 @@ export default function EvalForm({
         <nav className="flex items-center gap-2 text-muted-foreground">
           <Link href="/student" className="hover:text-primary transition-colors">CSU CETC Portal</Link>
           <span className="text-foreground/20">/</span>
-          <Link href="/student" className="hover:text-primary transition-colors">Evaluate Faculty</Link>
+          <Link href="/student?view=pending" className="hover:text-primary transition-colors">Evaluate Faculty</Link>
           <span className="text-foreground/20">/</span>
           <span className="text-foreground font-medium">{subjectCode} Form</span>
         </nav>
@@ -177,13 +178,9 @@ export default function EvalForm({
             type="button"
             onClick={handleSaveDraft}
             disabled={savingDraft || busy}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-white hover:border-primary/40 text-foreground hover:text-primary text-xs transition-all active:scale-95 shadow-sm"
+            className="btn-outline px-3 py-2 text-xs"
           >
-            <svg className="w-3.5 h-3.5 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-              <polyline points="17 21 17 13 7 13 7 21" />
-              <polyline points="7 3 7 8 15 8" />
-            </svg>
+            <IconFloppyDisk className="w-3.5 h-3.5 text-primary" />
             <span>{savingDraft ? 'Saving…' : 'Save Draft'}</span>
           </button>
         </div>
@@ -194,15 +191,12 @@ export default function EvalForm({
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           {/* Left Faculty Details */}
           <div className="flex items-start gap-4">
-            <div className="w-14 h-14 rounded-xl bg-card border border-primary/35 flex items-center justify-center shrink-0 shadow-xs text-primary">
-              <svg className="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
-                <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
-                <path d="M6 12v5c3 3 9 3 12 0v-5" />
-              </svg>
+            <div className="w-14 h-14 rounded-xl bg-tint-maroon border border-tint-maroon-border flex items-center justify-center shrink-0 shadow-xs text-primary">
+              <IconGraduationCap className="w-7 h-7" />
             </div>
             <div className="space-y-1">
               <div className="inline-flex items-center gap-2">
-                <span className="px-2 py-0.5 text-[10px] font-semibold bg-primary/20 text-primary rounded border border-primary/30">
+                <span className="px-2 py-0.5 text-[10px] font-semibold bg-tint-gold text-gold-text rounded border border-tint-gold-border">
                   Instructor
                 </span>
               </div>
@@ -210,7 +204,7 @@ export default function EvalForm({
                 {facultyName}
               </h2>
               <p className="text-sm font-medium text-foreground">
-                {subjectCode} — {subjectName}
+                {subjectCode} · {subjectName}
               </p>
             </div>
           </div>
@@ -302,8 +296,8 @@ export default function EvalForm({
                           <span
                             className={`w-6 h-6 rounded-full border text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums ${
                               isUnanswered
-                                ? 'bg-primary/20 text-primary border-primary/40'
-                                : 'bg-status-sage/15 text-status-sage border-status-sage/30'
+                                ? 'bg-tint-maroon text-primary border-tint-maroon-border'
+                                : 'bg-tint-sage text-positive border-tint-sage-border'
                             }`}
                           >
                             {qIdx + 1}
@@ -403,14 +397,14 @@ export default function EvalForm({
       <aside className="fixed bottom-0 right-0 left-0 md:left-64 z-40 bg-card border-t border-border py-3.5 px-6 sm:px-8 shadow-xs flex items-center justify-between">
         {/* Left Progress Recap */}
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-white border border-primary/30 flex items-center justify-center text-primary font-bold text-xs">
+          <div className="w-8 h-8 rounded-lg bg-tint-maroon border border-tint-maroon-border flex items-center justify-center text-primary font-bold text-xs tabular-nums">
             {ratedCount}
           </div>
           <div className="flex flex-col">
             <span className="text-xs sm:text-sm font-semibold text-foreground">
               {ratedCount} of {questions.length} Criteria Answered
             </span>
-            <span className="text-[11px] text-muted-foreground hidden sm:inline">
+            <span className="text-[11px] text-zinc-600">
               {allRated && signed
                 ? 'Ready to submit'
                 : !allRated
@@ -428,7 +422,7 @@ export default function EvalForm({
             type="button"
             onClick={handleSaveDraft}
             disabled={savingDraft || busy}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-border bg-white text-foreground text-xs font-semibold hover:bg-zinc-50 transition-all active:scale-[0.98] disabled:opacity-50"
+            className="btn-outline px-4 py-2 text-xs"
           >
             <span>{savingDraft ? 'Saving…' : 'Save Draft'}</span>
           </button>
@@ -436,12 +430,10 @@ export default function EvalForm({
           <button
             type="submit"
             disabled={!canSubmit}
-            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-primary text-white text-xs font-bold hover:bg-brand-hover active:scale-[0.98] transition-all disabled:opacity-40 disabled:cursor-not-allowed border border-primary/30"
+            className="btn px-5 py-2 text-xs"
           >
             <span>{busy ? 'Submitting…' : 'Submit Evaluation'}</span>
-            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M5 12h14M12 5l7 7-7 7" />
-            </svg>
+            <IconArrowRight className="w-4 h-4" />
           </button>
         </div>
       </aside>

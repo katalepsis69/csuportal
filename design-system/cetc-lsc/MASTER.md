@@ -77,7 +77,7 @@ look intentional.
 
 ## Icons
 
-`lucide-react` (already installed). `aria-hidden`, sized via className.
+Phosphor Icons (vendored from `SVGs Flat/regular` in `src/components/icons.tsx`). `aria-hidden="true"`, colored via `currentColor`, sized via className.
 No emoji as icons.
 
 ## Components

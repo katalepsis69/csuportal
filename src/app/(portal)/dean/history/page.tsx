@@ -13,7 +13,6 @@ export default async function HistoryPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireRole('dean', 'admin');
   const sp = await searchParams;
   const ay = typeof sp.ay === 'string' && sp.ay ? sp.ay : null;
   const term = typeof sp.term === 'string' && sp.term ? (sp.term as '1st' | '2nd' | 'midyear') : null;
@@ -21,12 +20,16 @@ export default async function HistoryPage({
   const faculty = typeof sp.faculty === 'string' && sp.faculty ? sp.faculty : null;
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc('rpc_history', {
-    p_academic_year: ay,
-    p_term: term,
-    p_subject_id: subject,
-    p_faculty_id: faculty,
-  });
+  const [_profile, { data, error }] = await Promise.all([
+    requireRole('dean', 'admin'),
+    supabase.rpc('rpc_history', {
+      p_academic_year: ay,
+      p_term: term,
+      p_subject_id: subject,
+      p_faculty_id: faculty,
+    }),
+  ]);
+  void _profile;
 
   if (error) {
     return (
@@ -58,47 +61,57 @@ export default async function HistoryPage({
     if (ay) p.set('ay', ay);
     if (term) p.set('term', term);
     if (subject) p.set('subject', subject);
-    for (const [k, v] of Object.entries(extra)) p.set(k, v);
+    for (const [k, v] of Object.entries(extra)) {
+      if (v) p.set(k, v);
+      else p.delete(k);
+    }
     const s = p.toString();
     return s ? `/dean/history?${s}` : '/dean/history';
   };
 
   return (
-    <div className="space-y-3">
-      <div>
-        <h1 className="text-xl font-semibold">Evaluation History</h1>
-        <nav className="mt-1 flex flex-wrap items-center gap-1 text-sm text-cream-muted">
-          <Link href="/dean/history" className="hover:text-cream">
+    <div className="space-y-5">
+      <div className="border-b border-border pb-4">
+        <span className="inline-flex items-center rounded-md border border-tint-gold-border bg-tint-gold px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-gold-text">
+          Semester Archive
+        </span>
+        <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight text-foreground">
+          Evaluation History
+        </h1>
+        <nav aria-label="History breadcrumb" className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-zinc-600">
+          <Link href="/dean/history" className="rounded-md bg-card border border-border px-2 py-0.5 hover:border-primary/40 hover:text-primary">
             Academic years
           </Link>
           {ay && (
             <>
-              <span>›</span>
-              <Link href={qs({ term: '', subject: '', faculty: '' })} className="hover:text-cream">
+              <span aria-hidden="true">/</span>
+              <Link href={qs({ term: '', subject: '', faculty: '' })} className="rounded-md bg-card border border-border px-2 py-0.5 hover:border-primary/40 hover:text-primary">
                 {ay}
               </Link>
             </>
           )}
           {term && (
             <>
-              <span>›</span>
-              <Link href={qs({ subject: '', faculty: '' })} className="hover:text-cream">
+              <span aria-hidden="true">/</span>
+              <Link href={qs({ subject: '', faculty: '' })} className="rounded-md bg-card border border-border px-2 py-0.5 hover:border-primary/40 hover:text-primary">
                 {term} semester
               </Link>
             </>
           )}
           {subject && (
             <>
-              <span>›</span>
-              <Link href={qs({ faculty: '' })} className="hover:text-cream">
+              <span aria-hidden="true">/</span>
+              <Link href={qs({ faculty: '' })} className="rounded-md bg-card border border-border px-2 py-0.5 hover:border-primary/40 hover:text-primary">
                 Subject {String(rows[0]?.code ?? subject).slice(0, 8)}
               </Link>
             </>
           )}
           {faculty && (
             <>
-              <span>›</span>
-              <span className="text-cream">Faculty detail</span>
+              <span aria-hidden="true">/</span>
+              <span className="rounded-md border border-tint-maroon-border bg-tint-maroon px-2 py-0.5 font-semibold text-primary">
+                Faculty detail
+              </span>
             </>
           )}
         </nav>
@@ -188,9 +201,15 @@ export default async function HistoryPage({
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
-          <div className="card">
+          <div className="card overflow-x-auto">
             <h2 className="mb-3 text-sm font-semibold">Per-question averages</h2>
             <table className="table">
+              <thead>
+                <tr className="border-b border-subtle">
+                  <th className="th">Question</th>
+                  <th className="th text-right">Average</th>
+                </tr>
+              </thead>
               <tbody>
                 {detail.per_question.length === 0 ? (
                   <tr>
@@ -201,7 +220,7 @@ export default async function HistoryPage({
                 ) : (
                   detail.per_question.map((r, i) => (
                     <tr key={i} className="border-b border-subtle">
-                      <td className="td">
+                      <td className="td whitespace-normal">
                         <span className="mr-2 rounded bg-panel2 px-1.5 py-0.5 text-xs text-cream-muted">
                           {String(r.category)}
                         </span>

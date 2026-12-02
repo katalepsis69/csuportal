@@ -43,7 +43,14 @@ const ts = (days) => `to_timestamp(${((now + days * 864e5) / 1000).toFixed(0)})`
 console.log('— reference data');
 await query(`
 drop table if exists _t1; drop table if exists _t2;
-insert into programs (code, name) values ('BSIT', 'BS Information Technology'), ('BSCS', 'BS Computer Science') on conflict (code) do nothing;
+insert into programs (code, name) values
+  ('BSCE', 'Bachelor of Science in Civil Engineering'),
+  ('BSIT', 'Bachelor of Science in Information Technology'),
+  ('BSCS', 'Bachelor of Science in Computer Science'),
+  ('BSIS', 'Bachelor of Science in Information Systems'),
+  ('BSIndT-CT', 'Bachelor of Science in Industrial Technology — Major in Civil Technology'),
+  ('BSIndT-ET', 'Bachelor of Science in Industrial Technology — Major in Electrical Technology')
+on conflict (code) do nothing;
 insert into subjects (code, name) values
   ('IT101', 'Introduction to Computing'),
   ('IT102', 'Computer Programming 1'),

@@ -7,7 +7,7 @@
      Swap for the official CSU hex when confirmed - two tokens, nothing else changes. */
 
   /* semantic tokens */
-  --background: #fafafa;          /* zinc-50 canvas */
+  --background: #faf8f5;          /* warm alabaster canvas */
   --foreground: #18181b;          /* zinc-900 */
   --card: #ffffff;
   --card-foreground: #18181b;
@@ -15,18 +15,33 @@
   --popover-foreground: #18181b;
   --primary: #7f1d1d;             /* PLACEHOLDER maroon */
   --primary-foreground: #ffffff;
-  --secondary: #f4f4f5;
+  --secondary: #f3efea;           /* warm linen */
   --secondary-foreground: #18181b;
-  --muted: #f4f4f5;
-  --muted-foreground: #71717a;    /* zinc-500, 4.8:1 */
-  --accent: #f4f4f5;
+  --muted: #f3efea;               /* warm linen */
+  --muted-foreground: #71717a;    /* zinc-500, 4.56:1 on #faf8f5 */
+  --accent: #f3efea;
   --accent-foreground: #18181b;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --border: #e4e4e7;              /* zinc-200 */
-  --input: #e4e4e7;
+  --border: #e6e0d8;              /* warm stone border */
+  --input: #91919a;               /* 3.12:1 border contrast against white card */
   --ring: #7f1d1d;
   --radius: 0.625rem;
+
+  /* Display face is the same Inter family (MASTER.md v2). Aliasing it here keeps
+     the `font-display` class working while next/font ships one file set, not two. */
+  --font-manrope: var(--font-sans);
+
+  /* soft semantic surface tints (all WCAG AA verified with foreground text) */
+  --tint-maroon: #fdf4f3;
+  --tint-maroon-border: #f2d7d5;
+  --tint-gold: #fbf7ec;
+  --tint-gold-border: #eadbb8;
+  --tint-sage: #f2f8f4;
+  --tint-sage-border: #cbe4d3;
+  --tint-slate: #f2f5fa;
+  --tint-slate-border: #d6e0ee;
+  --slate-text: #334e68;
 
   /* chart palette: muted, no gradients */
   --chart-neutral: #a1a1aa;
@@ -35,17 +50,17 @@
   --positive: #15803d;
   --negative: #dc2626;
 
-  /* legacy aliases still used by the class contract below (zinc-valued) */
-  --canvas: #fafafa;
+  /* legacy aliases still used by the class contract below */
+  --canvas: #faf8f5;
   --panel: #ffffff;
-  --bg2: #f4f4f5;
+  --bg2: #f3efea;
   --text-primary: #18181b;
   --text-dim: #52525b;
   --text-muted: #71717a;
   --brand: #7f1d1d;
   --brand-text: #7f1d1d;
   --brand-hover: #671717;
-  --subtle: #e4e4e7;
+  --subtle: #e6e0d8;
 }
 
 @theme {
@@ -71,6 +86,16 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+
+  --color-tint-maroon: var(--tint-maroon);
+  --color-tint-maroon-border: var(--tint-maroon-border);
+  --color-tint-gold: var(--tint-gold);
+  --color-tint-gold-border: var(--tint-gold-border);
+  --color-tint-sage: var(--tint-sage);
+  --color-tint-sage-border: var(--tint-sage-border);
+  --color-tint-slate: var(--tint-slate);
+  --color-tint-slate-border: var(--tint-slate-border);
+  --color-slate-text: var(--slate-text);
 
   /* legacy class-contract colors */
   --color-canvas: var(--canvas);
@@ -122,11 +147,10 @@ body {
   from { transform: translateX(100%); }
 }
 
-/* a11y: visible keyboard focus, accent ring */
+/* a11y: visible keyboard focus, accent ring (outline keeps forced-colors mode working) */
 :focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(127, 29, 29, 0.4);
-  border-radius: 6px;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 /* a11y: honor reduced motion (kills all transitions/animations) */
@@ -151,31 +175,31 @@ body {
 /* Class contract (kept while page markup migrates to shadcn primitives) */
 @layer components {
   .btn {
-    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-150 ease-out hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-[background-color,transform] duration-150 ease-out hover:bg-brand-hover enabled:active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-outline {
-    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-subtle bg-card px-4 py-2 text-sm font-medium text-cream transition-colors duration-150 ease-out hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-subtle bg-card px-4 py-2 text-sm font-medium text-cream transition-[background-color,border-color,transform] duration-150 ease-out hover:border-zinc-300 hover:bg-muted enabled:active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-danger {
     @apply inline-flex cursor-pointer items-center rounded-lg px-2.5 py-1 text-xs font-medium text-negative transition-colors duration-150 hover:bg-negative/10;
   }
 
   .input {
-    @apply w-full rounded-xl border border-subtle bg-bg2 px-3.5 py-2.5 text-sm text-cream outline-none transition-colors duration-200 placeholder:text-muted-foreground focus:border-brand focus:ring-3 focus:ring-brand/20;
+    @apply min-h-11 w-full rounded-lg border border-input bg-card px-3.5 py-2.5 text-base text-cream outline-none transition-[border-color,box-shadow] duration-150 ease-out placeholder:text-muted-foreground hover:border-zinc-500 focus:border-brand focus:ring-3 focus:ring-brand/20 focus-visible:outline-2 focus-visible:outline-transparent sm:text-sm;
   }
   .label {
-    @apply mb-2 block text-xs font-semibold tracking-[0.05em] text-cream-muted uppercase;
+    @apply mb-1.5 block text-xs font-semibold tracking-[0.03em] text-zinc-700 uppercase;
   }
 
   .card {
-    @apply rounded-xl border border-subtle bg-card p-6 transition-colors duration-200;
+    @apply rounded-2xl border border-subtle bg-card p-6 transition-colors duration-150;
     box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
   }
   .table {
     @apply w-full border-collapse;
   }
   .th {
-    @apply border-b border-subtle px-4 py-2.5 text-left text-xs font-semibold tracking-wide text-cream-muted uppercase;
+    @apply border-b border-subtle bg-muted/60 px-4 py-2.5 text-left text-xs font-semibold tracking-wide text-zinc-700 uppercase;
   }
   .td {
     @apply border-b border-subtle/60 px-4 py-3 text-sm whitespace-nowrap text-cream-dim tabular-nums;
@@ -188,13 +212,13 @@ body {
     @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold tracking-[0.03em] uppercase;
   }
   .badge-brand {
-    @apply bg-brand/10 text-brand-text ring-1 ring-brand/30;
+    @apply bg-tint-maroon text-brand-text ring-1 ring-tint-maroon-border;
   }
   .badge-gold {
-    @apply bg-gold/10 text-gold-text ring-1 ring-gold/30;
+    @apply bg-tint-gold text-gold-text ring-1 ring-tint-gold-border;
   }
   .badge-positive {
-    @apply bg-positive/10 text-positive ring-1 ring-positive/30;
+    @apply bg-tint-sage text-positive ring-1 ring-tint-sage-border;
   }
 }
 

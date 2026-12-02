@@ -1,73 +1,168 @@
 'use client';
 
 import Image from 'next/image';
+import {
+  IconChartBar,
+  IconChatText,
+  IconEyeSlash,
+  IconFilePdf,
+  IconKey,
+  IconLock,
+  IconShieldCheck,
+} from '@/components/icons';
 import type { PortalType } from '@/components/login/AuthCard';
 
-/** The login page's editorial right column: branding, what the portal does. */
-export function LoginShowcase({ portal }: { portal: PortalType }) {
-  return (
-    <section className="md:col-span-6 hidden md:flex flex-col justify-between p-8 lg:p-12 xl:p-16 relative overflow-hidden bg-canvas">
-      {/* Top Branding (Official Logo + CSU CETC) */}
-      <div className="relative z-10 flex items-center justify-between">
-        <div className="flex items-center gap-3.5">
-          <Image
-            src="/csu-cetc-logo.png"
-            alt="Cotabato State University - CETC Logo"
-            width={56}
-            height={56}
-            className="h-14 w-14 object-contain shrink-0"
-          />
-          <div>
-            <div
-              className="text-2xl font-extrabold tracking-[0.03em] leading-tight"
-              style={{ fontFamily: 'var(--font-display)' }}
-            >
-              CSU <span className="text-brand">CETC</span>
-            </div>
-            <p className="text-xs text-cream-muted tracking-wide mt-0.5">
-              Cotabato State University · College of Engineering, Technology and Computing
-            </p>
-          </div>
-        </div>
+type ShowcaseItem = {
+  title: string;
+  detail: string;
+  tone: string;
+  icon: React.ReactNode;
+};
 
-        <span className="badge hidden lg:inline-flex text-[11px]">
-          {portal === 'student' ? 'Student Portal' : 'Academic Leadership'}
-        </span>
+const STUDENT_ITEMS: ShowcaseItem[] = [
+  {
+    title: 'Unlinked comments',
+    detail:
+      'Evaluation comments are stored in a table with no student column, so your account is never joined to what you write.',
+    tone: 'bg-tint-slate border-tint-slate-border text-slate-text',
+    icon: <IconEyeSlash className="h-4 w-4" />,
+  },
+  {
+    title: 'Signed submission receipts',
+    detail:
+      'Each submission issues a QR-linked receipt signed with the portal Ed25519 key for independent verification.',
+    tone: 'bg-tint-gold border-tint-gold-border text-gold-text',
+    icon: <IconKey className="h-4 w-4" />,
+  },
+  {
+    title: 'Database-enforced access',
+    detail:
+      'Enrollment checks, active semester windows, and row-level security run in Postgres rather than the browser.',
+    tone: 'bg-tint-sage border-tint-sage-border text-positive',
+    icon: <IconShieldCheck className="h-4 w-4" />,
+  },
+  {
+    title: 'One immutable entry',
+    detail:
+      'Students submit one evaluation per enrolled subject each semester; submitted records cannot be edited or deleted.',
+    tone: 'bg-tint-maroon border-tint-maroon-border text-primary',
+    icon: <IconLock className="h-4 w-4" />,
+  },
+];
+
+const STAFF_ITEMS: ShowcaseItem[] = [
+  {
+    title: 'Role-scoped analytics',
+    detail:
+      'Faculty see their own subject results and anonymous comments; the dean sees college-wide rankings and criteria.',
+    tone: 'bg-tint-slate border-tint-slate-border text-slate-text',
+    icon: <IconChartBar className="h-4 w-4" />,
+  },
+  {
+    title: 'Deterministic sentiment',
+    detail:
+      'Comments are tagged server-side with a Tagalog and English lexicon, with zero third-party network calls.',
+    tone: 'bg-tint-sage border-tint-sage-border text-positive',
+    icon: <IconChatText className="h-4 w-4" />,
+  },
+  {
+    title: 'Exportable PDF reports',
+    detail:
+      'Generate semester, faculty, and department summary reports directly from live database aggregates.',
+    tone: 'bg-tint-gold border-tint-gold-border text-gold-text',
+    icon: <IconFilePdf className="h-4 w-4" />,
+  },
+  {
+    title: 'Audited administration',
+    detail:
+      'Program, semester, enrollment, and rubric changes are recorded in an administrative audit trail.',
+    tone: 'bg-tint-maroon border-tint-maroon-border text-primary',
+    icon: <IconShieldCheck className="h-4 w-4" />,
+  },
+];
+
+/** Right-hand institutional briefing column for desktop viewports. */
+export function LoginShowcase({ portal }: { portal: PortalType }) {
+  const isStudent = portal === 'student';
+  const items = isStudent ? STUDENT_ITEMS : STAFF_ITEMS;
+
+  return (
+    <section
+      aria-label="Portal overview"
+      className={`hidden border-l p-8 md:col-span-6 md:flex md:flex-col md:justify-between lg:col-span-7 lg:p-12 xl:p-16 ${
+        isStudent
+          ? 'border-tint-maroon-border bg-tint-maroon'
+          : 'border-tint-slate-border bg-tint-slate'
+      }`}
+    >
+      {/* Official University Lockup */}
+      <div className="flex items-center gap-3.5">
+        <Image
+          src="/csu-cetc-logo-96.png"
+          alt="Cotabato State University - CETC Logo"
+          width={52}
+          height={52}
+          className="h-13 w-13 shrink-0 object-contain"
+          priority
+        />
+        <div>
+          <p className="font-display text-xl font-bold tracking-tight text-foreground leading-tight">
+            CSU <span className="text-primary">CETC</span>
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-600">
+            Cotabato State University · College of Engineering, Technology and Computing
+          </p>
+        </div>
       </div>
 
-      {/* What the portal does */}
-      <div className="relative z-10 my-auto py-6 space-y-5 max-w-xl">
-        <p className="text-lg xl:text-xl font-medium text-cream leading-snug">
-          Each semester CETC students review their instructors. This portal collects those
-          evaluations and turns them into the reports the college needs.
-        </p>
-        <ul className="space-y-2.5 text-xs text-cream-muted">
-          <li className="flex gap-2">
-            <span className="text-brand">•</span>
-            <span>Comments are stored in a table that carries no student identifier — the link to who
-            wrote one is never created.</span>
-          </li>
-          <li className="flex gap-2">
-            <span className="text-brand">•</span>
-            <span>Each submission is signed with the portal&apos;s Ed25519 key, so a receipt can be
-            verified without trusting the database.</span>
-          </li>
-          <li className="flex gap-2">
-            <span className="text-brand">•</span>
-            <span>Ratings, comments and access are enforced by Postgres row-level security, not by the
-            browser.</span>
-          </li>
-          <li className="flex gap-2">
-            <span className="text-brand">•</span>
-            <span>One evaluation per enrolled subject per semester, immutable once submitted.</span>
-          </li>
+      {/* Editorial Lead + Ruled Specification Ledger */}
+      <div className="my-auto max-w-xl space-y-7 py-8">
+        <div className="space-y-3 md:min-h-[132px]">
+          <h2 className="font-display text-2xl font-semibold tracking-tight text-foreground leading-[1.2] text-balance lg:text-[28px]">
+            {isStudent
+              ? 'Course feedback separated from your identity.'
+              : 'Semester appraisal analytics for leadership and faculty.'}
+          </h2>
+          <p className="text-sm leading-relaxed text-zinc-700 text-pretty lg:text-[15px]">
+            {isStudent
+              ? 'Each semester, CETC students review their instructors. This portal collects those evaluations and turns them into the reports the college needs.'
+              : 'Review subject averages, criterion breakdowns, and anonymous comment sentiment across academic terms under Postgres row-level security.'}
+          </p>
+        </div>
+
+        <ul className="divide-y divide-border rounded-2xl border border-border bg-card px-5 shadow-xs">
+          {items.map((item) => (
+            <li key={item.title} className="flex items-start gap-3.5 py-4 md:min-h-[84px]">
+              <div
+                className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${item.tone}`}
+              >
+                {item.icon}
+              </div>
+              <div className="min-w-0 space-y-0.5">
+                <h3 className="text-sm font-semibold text-foreground">{item.title}</h3>
+                <p className="text-xs leading-relaxed text-zinc-600">{item.detail}</p>
+              </div>
+            </li>
+          ))}
         </ul>
       </div>
 
       {/* Footer */}
-      <div className="relative z-10 text-xs text-muted-foreground border-t border-subtle pt-4 flex items-center justify-between">
-        <span>{portal === 'student' ? 'Faculty Evaluation System' : 'Academic Leadership & Quality Assurance'}</span>
-        <span>© Cotabato State University</span>
+      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4 text-xs text-zinc-600">
+        <span>
+          {isStudent
+            ? 'Faculty Evaluation System'
+            : 'Academic Leadership & Quality Assurance'}
+        </span>
+        <div className="flex items-center gap-4">
+          <a
+            href="/.well-known/receipt-jwks.json"
+            className="font-medium text-zinc-700 underline-offset-4 hover:text-primary hover:underline"
+          >
+            Public receipt key (JWKS)
+          </a>
+          <span>© Cotabato State University</span>
+        </div>
       </div>
     </section>
   );

@@ -32,7 +32,14 @@ const sql = postgres(process.env.DATABASE_URL, { max: 1, ssl: 'prefer' });
 
 async function seedReference() {
   console.log('— reference data');
-  await sql`insert into programs (code, name) values ('BSIT', 'BS Information Technology'), ('BSCS', 'BS Computer Science') on conflict (code) do nothing`;
+  await sql`insert into programs (code, name) values
+    ('BSCE', 'Bachelor of Science in Civil Engineering'),
+    ('BSIT', 'Bachelor of Science in Information Technology'),
+    ('BSCS', 'Bachelor of Science in Computer Science'),
+    ('BSIS', 'Bachelor of Science in Information Systems'),
+    ('BSIndT-CT', 'Bachelor of Science in Industrial Technology — Major in Civil Technology'),
+    ('BSIndT-ET', 'Bachelor of Science in Industrial Technology — Major in Electrical Technology')
+    on conflict (code) do nothing`;
   await sql`insert into subjects (code, name) values
     ('IT101', 'Introduction to Computing'),
     ('IT102', 'Computer Programming 1'),
