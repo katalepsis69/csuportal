@@ -18,20 +18,53 @@ export type ProgramOption = {
   name: string;
 };
 
+export type SectionOption = {
+  id: string;
+  program_id: string;
+  year_level: number;
+  name: string;
+  program?: { code: string } | null;
+};
+
+export type SubjectOption = {
+  id: string;
+  code: string;
+  name: string;
+  program_id?: string | null;
+  year_level?: number | null;
+};
+
+export type CurrentLoadOption = {
+  semester_id: string;
+  section_id: string;
+  subject_id: string;
+  faculty_id: string;
+  faculty?: { full_name: string } | null;
+};
+
 export type UserRow = {
   id: string;
   full_name: string;
   role: 'student' | 'faculty' | 'dean' | 'admin';
   student_no?: string | null;
   program_id?: string | null;
+  year_level?: number | null;
+  section_id?: string | null;
   avatar_url?: string | null;
   created_at?: string | null;
   program?: { code: string } | { code: string }[] | null;
+  section?: { year_level: number; name: string } | { year_level: number; name: string }[] | null;
 };
 
 function getProgramCode(u: UserRow): string | null {
   const prog = Array.isArray(u.program) ? u.program[0] : u.program;
   return prog?.code ?? null;
+}
+
+function getSectionLabel(u: UserRow): string | null {
+  const sec = Array.isArray(u.section) ? u.section[0] : u.section;
+  if (!sec) return u.year_level ? `Year ${u.year_level}` : null;
+  return `${sec.year_level}-${sec.name}`;
 }
 
 function getRoleBadge(role: UserRow['role']) {
@@ -144,17 +177,35 @@ function DeleteUserButton({
 function EditAccountDrawer({
   user,
   programs,
+  sections,
+  subjects,
+  currentSemesterId,
+  currentLoads,
   isSelf,
   onClose,
 }: {
   user: UserRow;
   programs: ProgramOption[];
+  sections: SectionOption[];
+  subjects: SubjectOption[];
+  currentSemesterId: string | null;
+  currentLoads: CurrentLoadOption[];
   isSelf: boolean;
   onClose: () => void;
 }) {
   const initialRole: UserRow['role'] = user.role === 'admin' ? 'dean' : user.role;
   const [roleValue, setRoleValue] = useState<UserRow['role']>(initialRole);
-  const [state, formAction, pending] = useActionState(updateUserAccount, {} as AdminActionResult);
+  const [programValue, setProgramValue] = useState<string>(user.program_id ?? '');
+  const [yearValue, setYearValue] = useState<string>(user.year_level ? String(user.year_level) : '');
+  const [sectionValue, setSectionValue] = useState<string>(user.section_id ?? '');
+  const [state, formAction, pending] = useActionState(
+    async (prev: AdminActionResult, fd: FormData) => {
+      const res = await updateUserAccount(prev, fd);
+      if (res?.ok) onClose();
+      return res;
+    },
+    {} as AdminActionResult,
+  );
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -164,9 +215,61 @@ function EditAccountDrawer({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  useEffect(() => {
-    if (state?.ok) onClose();
-  }, [state?.ok, onClose]);
+  const filteredSections = sections.filter(
+    (s) =>
+      (!programValue || s.program_id === programValue) &&
+      (!yearValue || String(s.year_level) === yearValue),
+  );
+
+  const facultyChecklist = useMemo(() => {
+    if (roleValue !== 'faculty' || !currentSemesterId) return [];
+    const semLoads = currentLoads.filter((l) => l.semester_id === currentSemesterId);
+    const loadMap = new Map(semLoads.map((l) => [`${l.section_id}:${l.subject_id}`, l]));
+    const secs = programValue ? sections.filter((s) => s.program_id === programValue) : sections;
+    const subs = programValue
+      ? subjects.filter((s) => s.program_id === programValue || !s.program_id)
+      : subjects;
+
+    const items: {
+      key: string;
+      label: string;
+      owned: boolean;
+      takenBy: string | null;
+    }[] = [];
+    const added = new Set<string>();
+
+    // Always include classes this faculty currently owns even if cross-program
+    for (const l of semLoads) {
+      if (l.faculty_id !== user.id) continue;
+      const sec = sections.find((s) => s.id === l.section_id);
+      const sub = subjects.find((s) => s.id === l.subject_id);
+      if (!sec || !sub) continue;
+      const key = `${sec.id}:${sub.id}`;
+      added.add(key);
+      items.push({
+        key,
+        label: `${sec.program?.code ?? ''} ${sec.year_level}-${sec.name} · ${sub.code} — ${sub.name}`.trim(),
+        owned: true,
+        takenBy: null,
+      });
+    }
+
+    for (const sec of secs) {
+      for (const sub of subs) {
+        if (sub.year_level != null && sub.year_level !== sec.year_level) continue;
+        const key = `${sec.id}:${sub.id}`;
+        if (added.has(key)) continue;
+        const existing = loadMap.get(key);
+        items.push({
+          key,
+          label: `${sec.program?.code ?? ''} ${sec.year_level}-${sec.name} · ${sub.code} — ${sub.name}`.trim(),
+          owned: false,
+          takenBy: existing ? (existing.faculty?.full_name ?? 'Assigned') : null,
+        });
+      }
+    }
+    return items.sort((a, b) => a.label.localeCompare(b.label));
+  }, [roleValue, currentSemesterId, currentLoads, programValue, sections, subjects, user.id]);
 
   return (
     <div
@@ -253,7 +356,11 @@ function EditAccountDrawer({
               <select
                 id="edit-program"
                 name="program_id"
-                defaultValue={user.program_id ?? ''}
+                value={programValue}
+                onChange={(e) => {
+                  setProgramValue(e.target.value);
+                  setSectionValue('');
+                }}
                 className="input min-h-11"
               >
                 <option value="">None / College-wide</option>
@@ -264,6 +371,63 @@ function EditAccountDrawer({
                 ))}
               </select>
             </div>
+
+            {roleValue === 'student' && (
+              <>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="edit-student-no" className="label">Student ID</label>
+                    <input
+                      id="edit-student-no"
+                      name="student_no"
+                      type="text"
+                      defaultValue={user.student_no ?? ''}
+                      placeholder="e.g. 2312345"
+                      className="input min-h-11"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="edit-year-level" className="label">Year level</label>
+                    <select
+                      id="edit-year-level"
+                      name="year_level"
+                      value={yearValue}
+                      onChange={(e) => {
+                        setYearValue(e.target.value);
+                        setSectionValue('');
+                      }}
+                      className="input min-h-11"
+                    >
+                      <option value="">Not set</option>
+                      <option value="1">1st Year</option>
+                      <option value="2">2nd Year</option>
+                      <option value="3">3rd Year</option>
+                      <option value="4">4th Year</option>
+                      <option value="5">5th Year</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="edit-section" className="label">Section (auto-enrolls current classes)</label>
+                  <select
+                    id="edit-section"
+                    name="section_id"
+                    value={sectionValue}
+                    onChange={(e) => setSectionValue(e.target.value)}
+                    className="input min-h-11"
+                  >
+                    <option value="">Auto-match default section</option>
+                    {filteredSections.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.program?.code ? `${s.program.code} ` : ''}
+                        {s.year_level}-{s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
 
             <div>
               <label htmlFor="edit-password" className="label">New temporary password (optional)</label>
@@ -278,16 +442,51 @@ function EditAccountDrawer({
             </div>
 
             {roleValue === 'faculty' && (
-              <div className="rounded-xl border border-border bg-muted/60 p-3 text-xs text-muted-foreground">
-                Class loads and section subjects are managed in{' '}
-                <Link
-                  href="/admin?tab=assignments"
-                  onClick={onClose}
-                  className="font-semibold text-primary hover:underline"
-                >
-                  Curriculum &amp; Setup → Assignments
-                </Link>
-                .
+              <div className="space-y-2 rounded-xl border border-border bg-muted/40 p-3">
+                <input type="hidden" name="sync_assignments" value="1" />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-foreground">Teaching load checklist</span>
+                  <Link
+                    href="/admin?tab=assignments"
+                    onClick={onClose}
+                    className="text-[11px] font-semibold text-primary hover:underline"
+                  >
+                    Open Assignments
+                  </Link>
+                </div>
+                {facultyChecklist.length === 0 ? (
+                  <p className="text-[11px] text-muted-foreground">
+                    No matching classes for the current semester. Manage loads in Assignments.
+                  </p>
+                ) : (
+                  <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
+                    {facultyChecklist.map((item) => (
+                      <label
+                        key={item.key}
+                        className={`flex min-h-11 items-center gap-2 rounded-lg border px-2.5 py-1 text-xs ${
+                          item.takenBy
+                            ? 'border-border/60 bg-muted/60 text-muted-foreground cursor-not-allowed'
+                            : 'border-border bg-card text-foreground cursor-pointer hover:border-primary/40'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          name="assignment_targets"
+                          value={item.key}
+                          defaultChecked={item.owned}
+                          disabled={Boolean(item.takenBy)}
+                          className="h-4 w-4 shrink-0 accent-primary"
+                        />
+                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                        {item.takenBy && (
+                          <span className="shrink-0 text-[10px] text-muted-foreground truncate max-w-[80px]">
+                            {item.takenBy}
+                          </span>
+                        )}
+                      </label>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -320,10 +519,18 @@ function EditAccountDrawer({
 export function AdminUsersTable({
   users,
   programs = [],
+  sections = [],
+  subjects = [],
+  currentSemesterId = null,
+  currentLoads = [],
   currentUserId,
 }: {
   users: UserRow[];
   programs?: ProgramOption[];
+  sections?: SectionOption[];
+  subjects?: SubjectOption[];
+  currentSemesterId?: string | null;
+  currentLoads?: CurrentLoadOption[];
   currentUserId?: string;
 }) {
   const [search, setSearch] = useState('');
@@ -407,7 +614,7 @@ export function AdminUsersTable({
                 </td>
 
                 <td className="py-3.5 px-4 text-muted-foreground whitespace-nowrap tabular-nums">
-                  {[u.student_no, getProgramCode(u)].filter(Boolean).join(' · ') || '—'}
+                  {[u.student_no, getProgramCode(u), getSectionLabel(u)].filter(Boolean).join(' · ') || '—'}
                 </td>
 
                 <td className="py-3.5 px-4 whitespace-nowrap">
@@ -479,6 +686,10 @@ export function AdminUsersTable({
           key={editingUser.id}
           user={editingUser}
           programs={programs}
+          sections={sections}
+          subjects={subjects}
+          currentSemesterId={currentSemesterId}
+          currentLoads={currentLoads}
           isSelf={editingUser.id === currentUserId}
           onClose={() => setEditingUser(null)}
         />

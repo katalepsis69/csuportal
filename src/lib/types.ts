@@ -56,6 +56,7 @@ export type PerSubject = {
   section_name: string;
   academic_year?: string;
   term?: Term;
+  join_code?: string | null;
   evals: number;
   avg_rating: number | null;
 };

@@ -53,26 +53,42 @@ export function rest(token) {
   };
 }
 
-/** Creates a throwaway auth student (profile via trigger). Returns creds. */
-export async function createTestStudent() {
-  const email = `apitest-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@cetc.test`;
+/** Creates a throwaway auth user with the requested role (profile via trigger). */
+export async function createTestUser(role = 'student', fullName = `API Test ${role}`) {
+  const email = `apitest-${role}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@cetc.test`;
   const { data, error } = await admin.auth.admin.createUser({
     email,
     password: 'eval1234',
     email_confirm: true,
-    user_metadata: { role: 'student', full_name: 'API Test Student' },
+    user_metadata: { role, full_name: fullName },
   });
-  if (error) throw new Error(`createUser: ${error.message}`);
-  return { email, id: data.user?.id ?? data.id, password: 'eval1234' };
+  if (error) throw new Error(`createUser(${role}): ${error.message}`);
+  const id = data.user?.id ?? data.id;
+  if (role !== 'student') {
+    const { error: upErr } = await admin.from('profiles').update({ role, full_name: fullName }).eq('id', id);
+    if (upErr) throw new Error(`promoteUser(${role}): ${upErr.message}`);
+  }
+  return { email, id, password: 'eval1234', role };
+}
+
+/** Creates a throwaway auth student (profile via trigger). Returns creds. */
+export async function createTestStudent() {
+  return createTestUser('student', 'API Test Student');
+}
+
+/** Full cleanup for a throwaway user (order matters: FKs). */
+export async function cleanupTestUser(id) {
+  await admin.from('evaluations').delete().eq('student_id', id);
+  await admin.from('drafts').delete().eq('student_id', id);
+  await admin.from('enrollments').delete().eq('student_id', id);
+  await admin.from('section_subjects').delete().eq('faculty_id', id);
+  await admin.from('profiles').delete().eq('id', id);
+  await admin.auth.admin.deleteUser(id);
 }
 
 /** Full cleanup for a throwaway student (order matters: FKs). */
 export async function cleanupTestStudent(id) {
-  await admin.from('evaluations').delete().eq('student_id', id);
-  await admin.from('drafts').delete().eq('student_id', id);
-  await admin.from('enrollments').delete().eq('student_id', id);
-  await admin.from('profiles').delete().eq('id', id);
-  await admin.auth.admin.deleteUser(id);
+  return cleanupTestUser(id);
 }
 
 /** Any section_subject whose semester is open right now (derived state). */
@@ -106,7 +122,7 @@ export async function pickOpenClass() {
  * The suite no longer depends on the live project's current semester.
  */
 export async function createOpenClass(opts = {}) {
-  const { opensInDays = -1, closesInDays = 1, override = null } = opts;
+  const { opensInDays = -1, closesInDays = 1, override = null, facultyId: givenFacultyId = null } = opts;
   const ts = Date.now().toString(36);
   const step = async (label, fn) => {
     const { data, error } = await fn;
@@ -114,10 +130,13 @@ export async function createOpenClass(opts = {}) {
     return data;
   };
 
-  // faculty owner: reuse an existing faculty profile, else a bare profile row
-  const { data: fac } = await admin.from('profiles').select('id').eq('role', 'faculty').limit(1).maybeSingle();
-  let facultyId = fac?.id;
+  // faculty owner: use caller-supplied id, else reuse an existing faculty profile, else create a bare profile row
+  let facultyId = givenFacultyId;
   let profileCreated = false;
+  if (!facultyId) {
+    const { data: fac } = await admin.from('profiles').select('id').eq('role', 'faculty').limit(1).maybeSingle();
+    facultyId = fac?.id ?? null;
+  }
   if (!facultyId) {
     facultyId = randomUUID();
     await step('faculty profile', admin.from('profiles').insert({ id: facultyId, role: 'faculty', full_name: 'Loadtest Faculty' }));

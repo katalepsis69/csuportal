@@ -9,16 +9,25 @@ import {
   createQuestion,
   createSection,
   createSemester,
-  createStaffAccount,
   createSubject,
+  importAssignmentsCsv,
+  importEnrollmentsCsv,
   setCurrentSemester,
   togglePeriod,
-  toggleQuestion,
 } from '@/lib/actions/admin';
 import type { Semester } from '@/lib/types';
 import { semesterIsOpen } from '@/lib/types';
 import { StaffScaffold, IconUsersLine, IconBookLine, IconGearLine, IconChartLine } from '@/components/dashboard/StaffScaffold';
+import { AdminAssignmentsTable, type AssignmentRowItem } from '@/components/dashboard/AdminAssignmentsTable';
+import {
+  AdminProgramsTable,
+  AdminQuestionsTable,
+  AdminSectionsTable,
+  AdminSubjectsTable,
+} from '@/components/dashboard/AdminCatalogTables';
+import { AdminCsvImportCard } from '@/components/dashboard/AdminCsvImportCard';
 import { AdminUsersTable, type UserRow } from '@/components/dashboard/AdminUsersTable';
+import { StaffProvisionCard } from '@/components/dashboard/StaffProvisionCard';
 import { AdminDeleteButton, AdminForm } from '@/components/AdminForm';
 import { DbNotice } from '@/components/DbNotice';
 
@@ -51,9 +60,9 @@ export default async function AdminPage({
 
   const supabase = await createClient();
   const needSections = tab === 'users' || tab === 'sections' || tab === 'assignments' || tab === 'enrollments';
-  const needPrograms = tab === 'users' || tab === 'programs' || tab === 'sections';
+  const needPrograms = tab === 'users' || tab === 'programs' || tab === 'sections' || tab === 'subjects';
   const needSubjects = tab === 'users' || tab === 'subjects' || tab === 'assignments';
-  const needAssignments = tab === 'assignments' || tab === 'enrollments';
+  const needAssignments = tab === 'users' || tab === 'assignments' || tab === 'enrollments';
 
   const [
     _profile,
@@ -70,7 +79,9 @@ export default async function AdminPage({
     requireRole('dean', 'admin'),
     supabase
       .from('profiles')
-      .select('id, full_name, role, student_no, program_id, avatar_url, created_at, program:programs(code)')
+      .select(
+        'id, full_name, role, student_no, program_id, year_level, section_id, avatar_url, created_at, program:programs(code), section:sections(year_level, name)',
+      )
       .order('full_name'),
     getSemesters(),
     supabase.from('section_subjects').select('id', { count: 'exact', head: true }),
@@ -78,14 +89,16 @@ export default async function AdminPage({
     needSections
       ? supabase.from('sections').select('*, program:programs(code, name)').order('year_level')
       : Promise.resolve({ data: null, error: null }),
-    needSubjects ? supabase.from('subjects').select('*').order('code') : Promise.resolve({ data: null, error: null }),
+    needSubjects
+      ? supabase.from('subjects').select('*, program:programs(code)').order('code')
+      : Promise.resolve({ data: null, error: null }),
     needAssignments
       ? supabase
           .from('section_subjects')
           .select(
-            '*, semester:semesters(academic_year, term), section:sections(name), subject:subjects(code, name), faculty:profiles(full_name)',
+            '*, semester:semesters(academic_year, term), section:sections(year_level, name, program:programs(code)), subject:subjects(code, name), faculty:profiles(full_name), join_code:class_join_codes(code)',
           )
-          .order('created_at')
+          .order('id')
       : Promise.resolve({ data: null, error: null }),
     tab === 'questions'
       ? supabase.from('questions').select('*').order('sort_order')
@@ -94,7 +107,7 @@ export default async function AdminPage({
       ? supabase
           .from('enrollments')
           .select(
-            'id, student:profiles(full_name, student_no), section_subject:section_subjects(semester:semesters(academic_year, term), section:sections(name), subject:subjects(code, name), faculty:profiles(full_name))',
+            'id, student:profiles(full_name, student_no), section_subject:section_subjects(semester:semesters(academic_year, term), section:sections(year_level, name, program:programs(code)), subject:subjects(code, name), faculty:profiles(full_name))',
           )
           .order('created_at', { ascending: false })
           .limit(500)
@@ -138,23 +151,34 @@ export default async function AdminPage({
   const currentSem = sems.find((s) => s.is_current) ?? null;
   const secs = (sections ?? []) as unknown as {
     id: string;
+    program_id: string;
     name: string;
     year_level: number;
     program: { code: string; name: string };
   }[];
-  const assigns = (assignments ?? []) as unknown as {
+  const assigns = ((assignments ?? []) as unknown as AssignmentRowItem[]).slice().sort((a, b) => {
+    const semA = `${a.semester?.academic_year ?? ''} ${a.semester?.term ?? ''}`;
+    const semB = `${b.semester?.academic_year ?? ''} ${b.semester?.term ?? ''}`;
+    if (semA !== semB) return semB.localeCompare(semA);
+    const secA = `${a.section?.program?.code ?? ''} ${a.section?.year_level ?? ''}-${a.section?.name ?? ''}`;
+    const secB = `${b.section?.program?.code ?? ''} ${b.section?.year_level ?? ''}-${b.section?.name ?? ''}`;
+    if (secA !== secB) return secA.localeCompare(secB);
+    return (a.subject?.code ?? '').localeCompare(b.subject?.code ?? '');
+  });
+  const subjectsList = (subjects ?? []) as unknown as {
     id: string;
-    semester: { academic_year: string; term: string } | null;
-    section: { name: string } | null;
-    subject: { code: string; name: string } | null;
-    faculty: { full_name: string } | null;
+    code: string;
+    name: string;
+    program_id?: string | null;
+    year_level?: number | null;
+    program?: { code: string } | null;
   }[];
   const enrollmentsList = (enrollmentsRes.data ?? []) as unknown as {
     id: string;
     student: { full_name: string; student_no: string | null } | null;
     section_subject: {
       semester: { academic_year: string; term: string } | null;
-      section: { name: string } | null;
+      section: { year_level: number; name: string; program: { code: string } | null } | null;
       subject: { code: string; name: string } | null;
       faculty: { full_name: string } | null;
     } | null;
@@ -225,115 +249,36 @@ export default async function AdminPage({
         {/* Tab 1: Users Directory + Staff Provisioning */}
         {tab === 'users' && (
           <div className="space-y-4">
-            <div className="card space-y-4">
-              <div>
-                <h2 className="text-sm font-semibold text-foreground">Provision staff account</h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Create faculty or dean accounts. Staff sign in under the Faculty &amp; Staff tab with their email and password.
-                </p>
-              </div>
-              <AdminForm
-                action={createStaffAccount}
-                className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end"
-              >
-                <div>
-                  <label htmlFor="staff-name" className="label">Full name</label>
-                  <input
-                    id="staff-name"
-                    name="full_name"
-                    type="text"
-                    required
-                    maxLength={120}
-                    placeholder="e.g. Dr. Elena Reyes"
-                    className="input min-h-11"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="staff-email" className="label">Email</label>
-                  <input
-                    id="staff-email"
-                    name="email"
-                    type="email"
-                    required
-                    placeholder="faculty@gmail.com"
-                    className="input min-h-11"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="staff-role" className="label">Role</label>
-                  <select id="staff-role" name="role" defaultValue="faculty" className="input min-h-11">
-                    <option value="faculty">Faculty</option>
-                    <option value="dean">Dean</option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="staff-program" className="label">Designated program / course</label>
-                  <select id="staff-program" name="program_id" defaultValue="" className="input min-h-11">
-                    <option value="">None / College-wide</option>
-                    {(programs ?? []).map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.code} — {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="staff-password" className="label">Temporary password</label>
-                  <input
-                    id="staff-password"
-                    name="password"
-                    type="password"
-                    required
-                    minLength={8}
-                    placeholder="At least 8 characters"
-                    className="input min-h-11"
-                  />
-                </div>
-
-                {currentSem && secs.length > 0 && (subjects ?? []).length > 0 && (
-                  <>
-                    <input type="hidden" name="semester_id" value={currentSem.id} />
-                    <div className="sm:col-span-2 lg:col-span-2">
-                      <label htmlFor="staff-section" className="label">
-                        Initial class section (optional · {currentSem.academic_year} {currentSem.term})
-                      </label>
-                      <select id="staff-section" name="section_id" defaultValue="" className="input min-h-11">
-                        <option value="">Assign later</option>
-                        {secs.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.program?.code} {s.year_level}-{s.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="sm:col-span-2 lg:col-span-3">
-                      <label htmlFor="staff-subject" className="label">Initial subject (optional · Faculty only)</label>
-                      <select id="staff-subject" name="subject_id" defaultValue="" className="input min-h-11">
-                        <option value="">Assign later</option>
-                        {(subjects ?? []).map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.code} — {s.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </>
-                )}
-
-                <div className="sm:col-span-2 lg:col-span-5 flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <span className="text-xs text-muted-foreground">
-                    Extra classes or subjects can also be added anytime under Curriculum &amp; Setup → Assignments.
-                  </span>
-                  <button type="submit" className="btn min-h-11 px-4 py-2 text-xs">
-                    Create staff account
-                  </button>
-                </div>
-              </AdminForm>
-            </div>
+            <StaffProvisionCard
+              programs={(programs ?? []).map((p) => ({ id: p.id, code: p.code, name: p.name }))}
+              sections={secs}
+              subjects={subjectsList}
+              currentSemester={
+                currentSem
+                  ? { id: currentSem.id, academic_year: currentSem.academic_year, term: currentSem.term }
+                  : null
+              }
+              existingLoads={assigns.map((a) => ({
+                semester_id: a.semester_id,
+                section_id: a.section_id,
+                subject_id: a.subject_id,
+                faculty: a.faculty,
+              }))}
+            />
 
             <AdminUsersTable
               users={profilesList}
               programs={(programs ?? []).map((p) => ({ id: p.id, code: p.code, name: p.name }))}
+              sections={secs}
+              subjects={subjectsList}
+              currentSemesterId={currentSem?.id ?? null}
+              currentLoads={assigns.map((a) => ({
+                semester_id: a.semester_id,
+                section_id: a.section_id,
+                subject_id: a.subject_id,
+                faculty_id: a.faculty_id,
+                faculty: a.faculty,
+              }))}
               currentUserId={_profile.id}
             />
           </div>
@@ -454,15 +399,7 @@ export default async function AdminPage({
                   {(programs ?? []).length === 0 ? (
                     <tr><td className="td text-muted-foreground" colSpan={3}>No programs yet — add one below.</td></tr>
                   ) : (
-                    (programs ?? []).map((p) => (
-                      <tr key={p.id} className="border-b border-subtle">
-                        <td className="td font-medium">{p.code}</td>
-                        <td className="td">{p.name}</td>
-                        <td className="td">
-                          <AdminDeleteButton table="programs" id={p.id} />
-                        </td>
-                      </tr>
-                    ))
+                    <AdminProgramsTable programs={programs ?? []} />
                   )}
                 </tbody>
               </table>
@@ -502,16 +439,7 @@ export default async function AdminPage({
                   {secs.length === 0 ? (
                     <tr><td className="td text-muted-foreground" colSpan={4}>No sections yet — add one below.</td></tr>
                   ) : (
-                    secs.map((s) => (
-                      <tr key={s.id} className="border-b border-subtle">
-                        <td className="td font-medium">{s.program?.code}</td>
-                        <td className="td">{s.year_level}</td>
-                        <td className="td">{s.name}</td>
-                        <td className="td">
-                          <AdminDeleteButton table="sections" id={s.id} />
-                        </td>
-                      </tr>
-                    ))
+                    <AdminSectionsTable sections={secs} programs={programs ?? []} />
                   )}
                 </tbody>
               </table>
@@ -562,23 +490,17 @@ export default async function AdminPage({
                 <thead>
                   <tr className="border-b border-subtle">
                     <th className="th">Code</th>
+                    <th className="th">Program</th>
+                    <th className="th">Year</th>
                     <th className="th">Name</th>
                     <th className="th">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(subjects ?? []).length === 0 ? (
-                    <tr><td className="td text-muted-foreground" colSpan={3}>No subjects yet — add one below.</td></tr>
+                  {subjectsList.length === 0 ? (
+                    <tr><td className="td text-muted-foreground" colSpan={5}>No subjects yet — add one below.</td></tr>
                   ) : (
-                    (subjects ?? []).map((s) => (
-                      <tr key={s.id} className="border-b border-subtle">
-                        <td className="td font-medium">{s.code}</td>
-                        <td className="td">{s.name}</td>
-                        <td className="td">
-                          <AdminDeleteButton table="subjects" id={s.id} />
-                        </td>
-                      </tr>
-                    ))
+                    <AdminSubjectsTable subjects={subjectsList} programs={programs ?? []} />
                   )}
                 </tbody>
               </table>
@@ -588,11 +510,32 @@ export default async function AdminPage({
               <AdminForm action={createSubject} className="flex flex-wrap items-end gap-3">
                 <div>
                   <label className="label" htmlFor="sub-code">Code</label>
-                  <input id="sub-code" name="code" placeholder="IT101" className="input min-h-11 w-28 uppercase" required />
+                  <input id="sub-code" name="code" placeholder="CS101" className="input min-h-11 w-28 uppercase" required />
+                </div>
+                <div>
+                  <label className="label" htmlFor="sub-program">Program</label>
+                  <select id="sub-program" name="program_id" defaultValue="" className="input min-h-11 w-40">
+                    <option value="">Shared / Any</option>
+                    {(programs ?? []).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.code}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="label" htmlFor="sub-year">Year</label>
+                  <select id="sub-year" name="year_level" defaultValue="" className="input min-h-11 w-28">
+                    <option value="">All</option>
+                    <option value="1">1st Year</option>
+                    <option value="2">2nd Year</option>
+                    <option value="3">3rd Year</option>
+                    <option value="4">4th Year</option>
+                  </select>
                 </div>
                 <div className="flex-1 min-w-[200px]">
                   <label className="label" htmlFor="sub-name">Subject title</label>
-                  <input id="sub-name" name="name" placeholder="Introduction to Computing" className="input min-h-11" required />
+                  <input id="sub-name" name="name" placeholder="Discrete Structures" className="input min-h-11" required />
                 </div>
                 <button type="submit" className="btn min-h-11">Add subject</button>
               </AdminForm>
@@ -603,37 +546,35 @@ export default async function AdminPage({
         {/* Tab 6: Assignments */}
         {tab === 'assignments' && (
           <div className="space-y-4">
-            <div className="card overflow-x-auto">
-              <table className="table">
-                <thead>
-                  <tr className="border-b border-subtle">
-                    <th className="th">Semester</th>
-                    <th className="th">Section</th>
-                    <th className="th">Subject</th>
-                    <th className="th">Faculty</th>
-                    <th className="th">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {assigns.length === 0 ? (
+            {assigns.length === 0 ? (
+              <div className="card overflow-x-auto">
+                <table className="table">
+                  <thead>
+                    <tr className="border-b border-subtle">
+                      <th className="th">Semester</th>
+                      <th className="th">Section</th>
+                      <th className="th">Subject</th>
+                      <th className="th">Faculty</th>
+                      <th className="th">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
                     <tr><td className="td text-muted-foreground" colSpan={5}>No class assignments yet — assign one below.</td></tr>
-                  ) : (
-                    assigns.map((a) => (
-                      <tr key={a.id} className="border-b border-subtle">
-                        <td className="td">{a.semester?.academic_year} {a.semester?.term}</td>
-                        <td className="td">{a.section?.name}</td>
-                        <td className="td font-medium">{a.subject?.code} · {a.subject?.name}</td>
-                        <td className="td">{a.faculty?.full_name}</td>
-                        <td className="td"><AdminDeleteButton table="section_subjects" id={a.id} /></td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <AdminAssignmentsTable
+                assignments={assigns}
+                semesters={sems.map((s) => ({ id: s.id, academic_year: s.academic_year, term: s.term }))}
+                sections={secs}
+                subjects={subjectsList}
+                faculty={faculty.map((f) => ({ id: f.id, full_name: f.full_name }))}
+              />
+            )}
             <div className="card">
               <h2 className="mb-3 text-sm font-semibold">Assign faculty to subject</h2>
-              {sems.length === 0 || secs.length === 0 || (subjects ?? []).length === 0 || faculty.length === 0 ? (
+              {sems.length === 0 || secs.length === 0 || subjectsList.length === 0 || faculty.length === 0 ? (
                 <p className="text-xs text-zinc-600">
                   Make sure at least one{' '}
                   <Link href="/admin?tab=semesters" className="font-semibold text-primary hover:underline">semester</Link>,{' '}
@@ -644,7 +585,7 @@ export default async function AdminPage({
                 <AdminForm action={createAssignment} className="grid grid-cols-1 gap-3 sm:grid-cols-5">
                   <div>
                     <label className="label" htmlFor="asg-semester">Semester</label>
-                    <select id="asg-semester" name="semester_id" className="input" required>
+                    <select id="asg-semester" name="semester_id" className="input min-h-11" required>
                       {sems.map((s) => (
                         <option key={s.id} value={s.id}>{s.academic_year} {s.term}</option>
                       ))}
@@ -652,7 +593,7 @@ export default async function AdminPage({
                   </div>
                   <div>
                     <label className="label" htmlFor="asg-section">Section</label>
-                    <select id="asg-section" name="section_id" className="input" required>
+                    <select id="asg-section" name="section_id" className="input min-h-11" required>
                       {secs.map((s) => (
                         <option key={s.id} value={s.id}>{s.program?.code} {s.year_level}-{s.name}</option>
                       ))}
@@ -660,26 +601,33 @@ export default async function AdminPage({
                   </div>
                   <div>
                     <label className="label" htmlFor="asg-subject">Subject</label>
-                    <select id="asg-subject" name="subject_id" className="input" required>
-                      {(subjects ?? []).map((s) => (
-                        <option key={s.id} value={s.id}>{s.code}</option>
+                    <select id="asg-subject" name="subject_id" className="input min-h-11" required>
+                      {subjectsList.map((s) => (
+                        <option key={s.id} value={s.id}>{s.code} · {s.name}</option>
                       ))}
                     </select>
                   </div>
                   <div>
                     <label className="label" htmlFor="asg-faculty">Faculty</label>
-                    <select id="asg-faculty" name="faculty_id" className="input" required>
+                    <select id="asg-faculty" name="faculty_id" className="input min-h-11" required>
                       {faculty.map((f) => (
                         <option key={f.id} value={f.id}>{f.full_name}</option>
                       ))}
                     </select>
                   </div>
                   <div className="flex items-end">
-                    <button type="submit" className="btn">Add</button>
+                    <button type="submit" className="btn min-h-11">Add</button>
                   </div>
                 </AdminForm>
               )}
             </div>
+            <AdminCsvImportCard
+              title="Bulk import assignments (CSV)"
+              description="Columns: section, subject_code, faculty (name or email), and optional semester (defaults to current semester)."
+              example={'section,subject_code,faculty\nBSCS 4-A,CS401,Dr. Sheldon mohammad\nBSCS 4-A,CS402,Dr. Sheldon mohammad'}
+              action={importAssignmentsCsv}
+              inputId="csv-assignments"
+            />
           </div>
         )}
 
@@ -702,30 +650,7 @@ export default async function AdminPage({
                   {(questions ?? []).length === 0 ? (
                     <tr><td className="td text-muted-foreground" colSpan={5}>No questions yet — add one below.</td></tr>
                   ) : (
-                    (questions ?? []).map((q) => (
-                      <tr key={q.id} className="border-b border-subtle">
-                        <td className="td">{q.sort_order}</td>
-                        <td className="td">
-                          <span className="rounded bg-panel2 px-1.5 py-0.5 text-xs text-cream-muted">
-                            {q.category}
-                          </span>
-                        </td>
-                        <td className="td whitespace-normal">{q.text}</td>
-                        <td className="td">{q.active ? 'Yes' : 'No'}</td>
-                        <td className="td">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <AdminForm action={toggleQuestion} showSuccess={false}>
-                              <input type="hidden" name="id" value={q.id} />
-                              <input type="hidden" name="active" value={(!q.active).toString()} />
-                              <button type="submit" className="btn-outline min-h-11 px-3 py-1.5 text-xs">
-                                {q.active ? 'Deactivate' : 'Activate'}
-                              </button>
-                            </AdminForm>
-                            <AdminDeleteButton table="questions" id={q.id} />
-                          </div>
-                        </td>
-                      </tr>
-                    ))
+                    <AdminQuestionsTable questions={questions ?? []} />
                   )}
                 </tbody>
               </table>
@@ -788,7 +713,10 @@ export default async function AdminPage({
                           {e.section_subject?.semester?.academic_year} {e.section_subject?.semester?.term}
                         </td>
                         <td className="td">
-                          {e.section_subject?.subject?.code} · {e.section_subject?.section?.name}
+                          {e.section_subject?.subject?.code} ·{' '}
+                          {e.section_subject?.section?.program?.code
+                            ? `${e.section_subject.section.program.code} ${e.section_subject.section.year_level}-${e.section_subject.section.name}`
+                            : e.section_subject?.section?.name}
                         </td>
                         <td className="td">{e.section_subject?.faculty?.full_name ?? '—'}</td>
                         <td className="td">
@@ -830,7 +758,11 @@ export default async function AdminPage({
                     <select id="enr-class" name="section_subject_id" className="input" required>
                       {assigns.map((a) => (
                         <option key={a.id} value={a.id}>
-                          {a.semester?.academic_year} {a.semester?.term} · {a.section?.name} · {a.subject?.code} · {a.faculty?.full_name}
+                          {a.semester?.academic_year} {a.semester?.term} ·{' '}
+                          {a.section?.program?.code
+                            ? `${a.section.program.code} ${a.section.year_level}-${a.section.name}`
+                            : a.section?.name}{' '}
+                          · {a.subject?.code} · {a.faculty?.full_name}
                         </option>
                       ))}
                     </select>
@@ -844,6 +776,13 @@ export default async function AdminPage({
                 {secs.length} sections · {assigns.length} classes · {students.length} registered students
               </p>
             </div>
+            <AdminCsvImportCard
+              title="Bulk import enrollments (CSV)"
+              description="Columns: student_id_or_name, section, subject_code, and optional semester (defaults to current semester)."
+              example={'student_id,section,subject_code\n2350086,BSCS 4-A,CS401\n2350281,BSCS 4-A,CS401'}
+              action={importEnrollmentsCsv}
+              inputId="csv-enrollments"
+            />
           </div>
         )}
       </div>

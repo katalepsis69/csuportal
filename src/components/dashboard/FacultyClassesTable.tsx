@@ -8,6 +8,7 @@ export type FacultySubjectRow = {
   subject_name: string;
   section_name: string;
   semester_label?: string;
+  join_code?: string | null;
   evals: number;
   avg_rating: number | null;
 };
@@ -63,6 +64,7 @@ export function FacultyClassesTable({
             <tr className="border-b border-border bg-muted/40 text-muted-foreground uppercase tracking-wider text-[10px]">
               <th className="py-3 px-5 font-semibold">Subject Code &amp; Title</th>
               <th className="py-3 px-4 font-semibold">Section</th>
+              <th className="py-3 px-4 font-semibold">Join Code</th>
               <th className="py-3 px-4 font-semibold">Student Submissions</th>
               <th className="py-3 px-4 font-semibold">Class Rating</th>
             </tr>
@@ -88,6 +90,17 @@ export function FacultyClassesTable({
                   </span>
                 </td>
 
+                {/* Join Code */}
+                <td className="py-3.5 px-4 whitespace-nowrap">
+                  {c.join_code ? (
+                    <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-semibold text-foreground border border-border tabular-nums">
+                      {c.join_code}
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </td>
+
                 {/* Student Evals */}
                 <td className="py-3.5 px-4 whitespace-nowrap tabular-nums text-muted-foreground">
                   <span className="font-semibold text-foreground">{c.evals}</span> evaluations received
@@ -107,7 +120,7 @@ export function FacultyClassesTable({
 
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={4} className="py-10 text-center text-muted-foreground text-xs">
+                <td colSpan={5} className="py-10 text-center text-muted-foreground text-xs">
                   No teaching load with results for this period.
                 </td>
               </tr>

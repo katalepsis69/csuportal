@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { formatAuthRateLimitError, prepareStudentSignupWithAdmin } from '@/lib/auth-signup';
 import { isOwnedAvatarUrl } from '@/lib/avatar';
+import { enrollStudentInSectionClasses } from '@/lib/program-assignments';
 
 export async function signOut() {
   const supabase = await createClient();
@@ -75,10 +76,11 @@ export async function prepareStudentSignup(input: {
   return prepareStudentSignupWithAdmin(admin, input);
 }
 
-/** Saves program_id and year_level onto the newly verified student profile. */
+/** Saves program_id, year_level, and section_id onto the newly verified student profile and auto-enrolls them. */
 export async function completeStudentProfile(input: {
   programCode?: string;
   yearLevel?: number;
+  sectionName?: string;
 }): Promise<{ ok: boolean; error?: string }> {
   const supabase = await createClient();
   const {
@@ -99,15 +101,41 @@ export async function completeStudentProfile(input: {
     programId = prog?.id ?? null;
   }
 
-  const updates: { program_id?: string | null; year_level?: number } = {};
-  if (programId) updates.program_id = programId;
-  if (input.yearLevel && input.yearLevel >= 1 && input.yearLevel <= 5) {
-    updates.year_level = input.yearLevel;
+  const validYear =
+    input.yearLevel && input.yearLevel >= 1 && input.yearLevel <= 5 ? input.yearLevel : null;
+
+  let sectionId: string | null = null;
+  if (programId && validYear) {
+    const { data: secRows } = await admin
+      .from('sections')
+      .select('id, name')
+      .eq('program_id', programId)
+      .eq('year_level', validYear)
+      .order('name');
+    const wanted = input.sectionName?.trim();
+    const matched =
+      (wanted ? secRows?.find((s) => s.name === wanted) : undefined) ??
+      secRows?.find((s) => s.name === 'A') ??
+      secRows?.[0];
+    sectionId = matched?.id ?? null;
   }
+
+  const updates: { program_id?: string | null; year_level?: number; section_id?: string | null } = {};
+  if (programId) updates.program_id = programId;
+  if (validYear) updates.year_level = validYear;
+  if (sectionId) updates.section_id = sectionId;
 
   if (Object.keys(updates).length > 0) {
     const { error } = await admin.from('profiles').update(updates).eq('id', user.id);
     if (error) return { ok: false, error: error.message };
+  }
+
+  if (sectionId) {
+    const { error: enrollErr } = await enrollStudentInSectionClasses(admin, {
+      studentId: user.id,
+      sectionId,
+    });
+    if (enrollErr) return { ok: false, error: enrollErr.message };
   }
 
   return { ok: true };

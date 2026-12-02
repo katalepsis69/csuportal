@@ -40,7 +40,7 @@ export function AdminForm({
       )}
       {state?.ok && showSuccess && !pending && (
         <p role="status" className="text-xs font-medium text-positive sm:col-span-full">
-          Saved.
+          {state.message ?? 'Saved.'}
         </p>
       )}
       {pending && <p className="text-xs text-muted-foreground sm:col-span-full">Working…</p>}

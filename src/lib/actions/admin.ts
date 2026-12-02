@@ -4,8 +4,13 @@ import { revalidatePath } from 'next/cache';
 import { dropListCache } from '@/lib/cache';
 import { createClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/auth';
+import { parseCsv } from '@/lib/csv';
+import {
+  enrollSectionStudentsInClass,
+  enrollStudentInSectionClasses,
+} from '@/lib/program-assignments';
 
-export type AdminActionResult = { ok?: boolean; error?: string };
+export type AdminActionResult = { ok?: boolean; error?: string; message?: string };
 
 type FormDataLike = FormData;
 
@@ -44,13 +49,13 @@ async function run(
   supabase: Awaited<ReturnType<typeof adminClient>>,
   action: string,
   details: Record<string, unknown>,
-  op: () => PromiseLike<{ error: { message: string } | null }>,
+  op: () => PromiseLike<{ error: { message: string } | null; message?: string }>,
 ): Promise<AdminActionResult> {
-  const { error } = await op();
+  const { error, message: okMessage } = await op();
   const message = error?.message ?? null;
   await supabase.from('admin_audit').insert({ action, details, error: message });
   refresh();
-  return message ? { error: message } : { ok: true };
+  return message ? { error: message } : { ok: true, message: okMessage };
 }
 
 // ── semesters / eval period ──────────────────────────────────
@@ -110,6 +115,19 @@ export async function createProgram(_prev: AdminActionResult, fd: FormDataLike) 
     supabase.from('programs').insert({ code: str(fd, 'code').toUpperCase(), name: str(fd, 'name') }));
 }
 
+export async function updateProgram(_prev: AdminActionResult, fd: FormDataLike) {
+  const supabase = await adminClient();
+  const id = str(fd, 'id');
+  const code = str(fd, 'code').toUpperCase();
+  const name = str(fd, 'name');
+  return run(supabase, 'update_program', { id, code }, async () => {
+    if (!UUID_RE.test(id) || !code || !name) {
+      return { error: { message: 'Enter a valid program code and name.' } };
+    }
+    return supabase.from('programs').update({ code, name }).eq('id', id);
+  });
+}
+
 export async function createSection(_prev: AdminActionResult, fd: FormDataLike) {
   const supabase = await adminClient();
   return run(supabase, 'create_section', { program_id: str(fd, 'program_id'), name: str(fd, 'name') }, () =>
@@ -120,10 +138,72 @@ export async function createSection(_prev: AdminActionResult, fd: FormDataLike) 
     }));
 }
 
+export async function updateSection(_prev: AdminActionResult, fd: FormDataLike) {
+  const supabase = await adminClient();
+  const id = str(fd, 'id');
+  const programId = str(fd, 'program_id');
+  const yearLevel = Number(str(fd, 'year_level'));
+  const name = str(fd, 'name');
+  return run(supabase, 'update_section', { id, program_id: programId, name }, async () => {
+    if (!UUID_RE.test(id) || !UUID_RE.test(programId) || !Number.isInteger(yearLevel) || yearLevel < 1 || yearLevel > 5 || !name) {
+      return { error: { message: 'Enter a valid program, year level (1-5), and section name.' } };
+    }
+    return supabase
+      .from('sections')
+      .update({ program_id: programId, year_level: yearLevel, name })
+      .eq('id', id);
+  });
+}
+
 export async function createSubject(_prev: AdminActionResult, fd: FormDataLike) {
   const supabase = await adminClient();
-  return run(supabase, 'create_subject', { code: str(fd, 'code') }, () =>
-    supabase.from('subjects').insert({ code: str(fd, 'code').toUpperCase(), name: str(fd, 'name') }));
+  const programId = str(fd, 'program_id') || null;
+  const yearRaw = str(fd, 'year_level');
+  const yearLevel = yearRaw ? Number.parseInt(yearRaw, 10) : null;
+  return run(
+    supabase,
+    'create_subject',
+    { code: str(fd, 'code'), program_id: programId, year_level: yearLevel },
+    async () => {
+      if (programId && !UUID_RE.test(programId)) {
+        return { error: { message: 'Invalid program selected.' } };
+      }
+      if (yearLevel !== null && (!Number.isInteger(yearLevel) || yearLevel < 1 || yearLevel > 5)) {
+        return { error: { message: 'Year level must be between 1 and 5.' } };
+      }
+      return supabase.from('subjects').insert({
+        code: str(fd, 'code').toUpperCase(),
+        name: str(fd, 'name'),
+        program_id: programId,
+        year_level: yearLevel,
+      });
+    },
+  );
+}
+
+export async function updateSubject(_prev: AdminActionResult, fd: FormDataLike) {
+  const supabase = await adminClient();
+  const id = str(fd, 'id');
+  const code = str(fd, 'code').toUpperCase();
+  const name = str(fd, 'name');
+  const programId = str(fd, 'program_id') || null;
+  const yearRaw = str(fd, 'year_level');
+  const yearLevel = yearRaw ? Number.parseInt(yearRaw, 10) : null;
+  return run(supabase, 'update_subject', { id, code, program_id: programId, year_level: yearLevel }, async () => {
+    if (!UUID_RE.test(id) || !code || !name) {
+      return { error: { message: 'Enter a valid subject code and title.' } };
+    }
+    if (programId && !UUID_RE.test(programId)) {
+      return { error: { message: 'Invalid program selected.' } };
+    }
+    if (yearLevel !== null && (!Number.isInteger(yearLevel) || yearLevel < 1 || yearLevel > 5)) {
+      return { error: { message: 'Year level must be between 1 and 5.' } };
+    }
+    return supabase
+      .from('subjects')
+      .update({ code, name, program_id: programId, year_level: yearLevel })
+      .eq('id', id);
+  });
 }
 
 export async function createQuestion(_prev: AdminActionResult, fd: FormDataLike) {
@@ -134,6 +214,20 @@ export async function createQuestion(_prev: AdminActionResult, fd: FormDataLike)
       category: str(fd, 'category'),
       sort_order: Number(str(fd, 'sort_order') || '0'),
     }));
+}
+
+export async function updateQuestion(_prev: AdminActionResult, fd: FormDataLike) {
+  const supabase = await adminClient();
+  const id = str(fd, 'id');
+  const category = str(fd, 'category');
+  const text = str(fd, 'text');
+  const sortOrder = Number(str(fd, 'sort_order') || '0');
+  return run(supabase, 'update_question', { id, category }, async () => {
+    if (!UUID_RE.test(id) || !category || !text || !Number.isFinite(sortOrder)) {
+      return { error: { message: 'Enter a valid category, question text, and sort order.' } };
+    }
+    return supabase.from('questions').update({ category, text, sort_order: sortOrder }).eq('id', id);
+  });
 }
 
 export async function toggleQuestion(_prev: AdminActionResult, fd: FormDataLike) {
@@ -149,13 +243,62 @@ export async function toggleQuestion(_prev: AdminActionResult, fd: FormDataLike)
 
 export async function createAssignment(_prev: AdminActionResult, fd: FormDataLike) {
   const supabase = await adminClient();
-  return run(supabase, 'create_assignment', { subject_id: str(fd, 'subject_id'), faculty_id: str(fd, 'faculty_id') }, () =>
-    supabase.from('section_subjects').insert({
-      semester_id: str(fd, 'semester_id'),
-      section_id: str(fd, 'section_id'),
-      subject_id: str(fd, 'subject_id'),
-      faculty_id: str(fd, 'faculty_id'),
-    }));
+  const semesterId = str(fd, 'semester_id');
+  const sectionId = str(fd, 'section_id');
+  const subjectId = str(fd, 'subject_id');
+  const facultyId = str(fd, 'faculty_id');
+  return run(supabase, 'create_assignment', { subject_id: subjectId, faculty_id: facultyId }, async () => {
+    const { data, error } = await supabase
+      .from('section_subjects')
+      .insert({
+        semester_id: semesterId,
+        section_id: sectionId,
+        subject_id: subjectId,
+        faculty_id: facultyId,
+      })
+      .select('id')
+      .single();
+    if (error || !data) return { error };
+    return enrollSectionStudentsInClass(supabase, {
+      sectionSubjectId: data.id,
+      sectionId,
+      semesterId,
+    });
+  });
+}
+
+export async function updateAssignment(_prev: AdminActionResult, fd: FormDataLike) {
+  const supabase = await adminClient();
+  const id = str(fd, 'id');
+  const semesterId = str(fd, 'semester_id');
+  const sectionId = str(fd, 'section_id');
+  const subjectId = str(fd, 'subject_id');
+  const facultyId = str(fd, 'faculty_id');
+  return run(
+    supabase,
+    'update_assignment',
+    { id, semester_id: semesterId, section_id: sectionId, subject_id: subjectId, faculty_id: facultyId },
+    async () => {
+      if (![id, semesterId, sectionId, subjectId, facultyId].every((v) => UUID_RE.test(v))) {
+        return { error: { message: 'Select a valid semester, section, subject, and faculty.' } };
+      }
+      const { error } = await supabase
+        .from('section_subjects')
+        .update({
+          semester_id: semesterId,
+          section_id: sectionId,
+          subject_id: subjectId,
+          faculty_id: facultyId,
+        })
+        .eq('id', id);
+      if (error) return { error };
+      return enrollSectionStudentsInClass(supabase, {
+        sectionSubjectId: id,
+        sectionId,
+        semesterId,
+      });
+    },
+  );
 }
 
 export async function createEnrollment(_prev: AdminActionResult, fd: FormDataLike) {
@@ -195,6 +338,44 @@ const STAFF_ROLES = new Set(['faculty', 'dean'] as const);
 const ALL_ROLES = new Set(['student', 'faculty', 'dean'] as const);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+function parseLoadTargets(fd: FormDataLike): {
+  pairs: { sectionId: string; subjectId: string }[];
+  error?: string;
+} {
+  const raw = fd.getAll('assignment_targets').map((v) => String(v).trim()).filter(Boolean);
+  const seen = new Set<string>();
+  const pairs: { sectionId: string; subjectId: string }[] = [];
+
+  for (const item of raw) {
+    const [secId, subId] = item.split(':');
+    if (!secId || !subId || !UUID_RE.test(secId) || !UUID_RE.test(subId)) {
+      return { pairs: [], error: 'Invalid class selection in teaching load checklist.' };
+    }
+    const key = `${secId}:${subId}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      pairs.push({ sectionId: secId, subjectId: subId });
+    }
+  }
+
+  const singleSec = str(fd, 'section_id') || null;
+  const singleSub = str(fd, 'subject_id') || null;
+  if ((singleSec && !singleSub) || (!singleSec && singleSub)) {
+    return {
+      pairs: [],
+      error: 'Select both a section and a subject for the initial class assignment, or leave both blank.',
+    };
+  }
+  if (singleSec && singleSub) {
+    if (!UUID_RE.test(singleSec) || !UUID_RE.test(singleSub)) {
+      return { pairs: [], error: 'Invalid section or subject selected.' };
+    }
+    const key = `${singleSec}:${singleSub}`;
+    if (!seen.has(key)) pairs.push({ sectionId: singleSec, subjectId: singleSub });
+  }
+  return { pairs };
+}
+
 export async function createStaffAccount(_prev: AdminActionResult, fd: FormDataLike) {
   const supabase = await adminClient();
   const fullName = str(fd, 'full_name');
@@ -202,14 +383,13 @@ export async function createStaffAccount(_prev: AdminActionResult, fd: FormDataL
   const role = str(fd, 'role');
   const programId = str(fd, 'program_id') || null;
   const semesterId = str(fd, 'semester_id') || null;
-  const sectionId = str(fd, 'section_id') || null;
-  const subjectId = str(fd, 'subject_id') || null;
   const password = String(fd.get('password') ?? '');
+  const parsedLoads = parseLoadTargets(fd);
 
   return run(
     supabase,
     'create_staff_account',
-    { email, role, full_name: fullName, program_id: programId, subject_id: subjectId },
+    { email, role, full_name: fullName, program_id: programId, loads: parsedLoads.pairs.length },
     async () => {
       if (!fullName || fullName.length > 120) {
         return { error: { message: 'Enter a full name (120 characters or fewer).' } };
@@ -223,18 +403,8 @@ export async function createStaffAccount(_prev: AdminActionResult, fd: FormDataL
       if (programId && !UUID_RE.test(programId)) {
         return { error: { message: 'Invalid program selected.' } };
       }
-      if ((sectionId && !subjectId) || (!sectionId && subjectId)) {
-        return {
-          error: {
-            message: 'Select both a section and a subject for the initial class assignment, or leave both blank.',
-          },
-        };
-      }
-      if (sectionId && !UUID_RE.test(sectionId)) {
-        return { error: { message: 'Invalid section selected.' } };
-      }
-      if (subjectId && !UUID_RE.test(subjectId)) {
-        return { error: { message: 'Invalid subject selected.' } };
+      if (parsedLoads.error) {
+        return { error: { message: parsedLoads.error } };
       }
       if (password.length < 8) {
         return { error: { message: 'Temporary password must be at least 8 characters.' } };
@@ -246,7 +416,7 @@ export async function createStaffAccount(_prev: AdminActionResult, fd: FormDataL
       }
 
       let assignSemesterId: string | null = null;
-      if (role === 'faculty' && sectionId && subjectId) {
+      if (role === 'faculty' && parsedLoads.pairs.length > 0) {
         if (semesterId && UUID_RE.test(semesterId)) {
           assignSemesterId = semesterId;
         } else {
@@ -260,22 +430,21 @@ export async function createStaffAccount(_prev: AdminActionResult, fd: FormDataL
         if (!assignSemesterId) {
           return {
             error: {
-              message: 'No current semester is active yet. Set a current semester first or leave initial class blank.',
+              message: 'No current semester is active yet. Set a current semester first or leave teaching load unchecked.',
             },
           };
         }
 
-        const { data: existingLoad } = await service
+        const { data: existingRows } = await service
           .from('section_subjects')
-          .select('id')
-          .eq('semester_id', assignSemesterId)
-          .eq('section_id', sectionId)
-          .eq('subject_id', subjectId)
-          .maybeSingle();
-        if (existingLoad) {
+          .select('section_id, subject_id')
+          .eq('semester_id', assignSemesterId);
+        const taken = new Set((existingRows ?? []).map((r) => `${r.section_id}:${r.subject_id}`));
+        const conflict = parsedLoads.pairs.find((p) => taken.has(`${p.sectionId}:${p.subjectId}`));
+        if (conflict) {
           return {
             error: {
-              message: 'That section and subject already have an assigned instructor for the current semester.',
+              message: 'One or more checked classes already have an assigned instructor for the current semester.',
             },
           };
         }
@@ -304,14 +473,27 @@ export async function createStaffAccount(_prev: AdminActionResult, fd: FormDataL
 
       if (profileErr) return { error: profileErr };
 
-      if (role === 'faculty' && assignSemesterId && sectionId && subjectId) {
-        const { error: loadErr } = await service.from('section_subjects').insert({
-          semester_id: assignSemesterId,
-          section_id: sectionId,
-          subject_id: subjectId,
-          faculty_id: created.user.id,
-        });
+      if (role === 'faculty' && assignSemesterId && parsedLoads.pairs.length > 0) {
+        const { data: inserted, error: loadErr } = await service
+          .from('section_subjects')
+          .insert(
+            parsedLoads.pairs.map((p) => ({
+              semester_id: assignSemesterId,
+              section_id: p.sectionId,
+              subject_id: p.subjectId,
+              faculty_id: created.user.id,
+            })),
+          )
+          .select('id, section_id');
         if (loadErr) return { error: loadErr };
+        for (const row of inserted ?? []) {
+          const { error: enrErr } = await enrollSectionStudentsInClass(service, {
+            sectionSubjectId: row.id,
+            sectionId: row.section_id,
+            semesterId: assignSemesterId,
+          });
+          if (enrErr) return { error: enrErr };
+        }
       }
 
       return { error: null };
@@ -353,13 +535,23 @@ export async function updateUserAccount(_prev: AdminActionResult, fd: FormDataLi
   const id = str(fd, 'id');
   const fullName = str(fd, 'full_name');
   const role = str(fd, 'role');
-  const programId = str(fd, 'program_id') || null;
+  const programIdRaw = str(fd, 'program_id') || null;
+  const studentNoRaw = str(fd, 'student_no') || null;
+  const yearLevelRaw = str(fd, 'year_level');
+  const sectionIdRaw = str(fd, 'section_id') || null;
   const password = String(fd.get('password') ?? '');
 
   return run(
     supabase,
     'update_user_account',
-    { id, full_name: fullName, role, program_id: programId, password_reset: password.length > 0 },
+    {
+      id,
+      full_name: fullName,
+      role,
+      program_id: programIdRaw,
+      section_id: sectionIdRaw,
+      password_reset: password.length > 0,
+    },
     async () => {
       if (!UUID_RE.test(id)) {
         return { error: { message: 'Invalid user ID.' } };
@@ -373,8 +565,18 @@ export async function updateUserAccount(_prev: AdminActionResult, fd: FormDataLi
       if (id === currentAdmin.id && role !== 'dean') {
         return { error: { message: 'You cannot remove your own dean role while signed in.' } };
       }
-      if (programId && !UUID_RE.test(programId)) {
+      if (programIdRaw && !UUID_RE.test(programIdRaw)) {
         return { error: { message: 'Invalid program selected.' } };
+      }
+      if (sectionIdRaw && !UUID_RE.test(sectionIdRaw)) {
+        return { error: { message: 'Invalid section selected.' } };
+      }
+      if (studentNoRaw && !/^(?:\d{7}|\d{4}-\d{4})$/.test(studentNoRaw)) {
+        return { error: { message: 'Student ID must be 7 digits (e.g. 2312345) or YYYY-NNNN.' } };
+      }
+      const parsedYear = yearLevelRaw ? Number.parseInt(yearLevelRaw, 10) : null;
+      if (parsedYear !== null && (!Number.isInteger(parsedYear) || parsedYear < 1 || parsedYear > 5)) {
+        return { error: { message: 'Year level must be between 1 and 5.' } };
       }
       if (password.length > 0 && password.length < 8) {
         return { error: { message: 'New password must be at least 8 characters.' } };
@@ -385,11 +587,128 @@ export async function updateUserAccount(_prev: AdminActionResult, fd: FormDataLi
         return { error: { message: 'Server provisioning key is not configured.' } };
       }
 
+      let resolvedProgramId = programIdRaw;
+      let resolvedYearLevel = role === 'student' ? parsedYear : null;
+      let resolvedSectionId = role === 'student' ? sectionIdRaw : null;
+
+      if (role === 'student' && resolvedSectionId) {
+        const { data: secRow } = await service
+          .from('sections')
+          .select('id, program_id, year_level')
+          .eq('id', resolvedSectionId)
+          .maybeSingle();
+        if (secRow) {
+          resolvedProgramId = secRow.program_id;
+          resolvedYearLevel = secRow.year_level;
+        }
+      } else if (role === 'student' && resolvedProgramId && resolvedYearLevel && !resolvedSectionId) {
+        const { data: secRows } = await service
+          .from('sections')
+          .select('id, name')
+          .eq('program_id', resolvedProgramId)
+          .eq('year_level', resolvedYearLevel)
+          .order('name');
+        const matched = secRows?.find((s) => s.name === 'A') ?? secRows?.[0];
+        resolvedSectionId = matched?.id ?? null;
+      }
+
+      const profileUpdate: {
+        full_name: string;
+        role: string;
+        program_id: string | null;
+        student_no?: string | null;
+        year_level?: number | null;
+        section_id?: string | null;
+      } = {
+        full_name: fullName,
+        role,
+        program_id: resolvedProgramId,
+      };
+      if (role === 'student') {
+        profileUpdate.student_no = studentNoRaw;
+        profileUpdate.year_level = resolvedYearLevel;
+        profileUpdate.section_id = resolvedSectionId;
+      } else {
+        profileUpdate.year_level = null;
+        profileUpdate.section_id = null;
+      }
+
       const { error: profileErr } = await service
         .from('profiles')
-        .update({ full_name: fullName, role, program_id: programId })
+        .update(profileUpdate)
         .eq('id', id);
       if (profileErr) return { error: profileErr };
+
+      if (role === 'student' && resolvedSectionId) {
+        const { error: enrollErr } = await enrollStudentInSectionClasses(service, {
+          studentId: id,
+          sectionId: resolvedSectionId,
+        });
+        if (enrollErr) return { error: enrollErr };
+      }
+
+      if (role === 'faculty' && str(fd, 'sync_assignments') === '1') {
+        const parsedLoads = parseLoadTargets(fd);
+        if (parsedLoads.error) return { error: { message: parsedLoads.error } };
+
+        const { data: curSem } = await service
+          .from('semesters')
+          .select('id')
+          .eq('is_current', true)
+          .maybeSingle();
+        if (curSem?.id) {
+          const { data: owned } = await service
+            .from('section_subjects')
+            .select('id, section_id, subject_id')
+            .eq('semester_id', curSem.id)
+            .eq('faculty_id', id);
+
+          const wantedKeys = new Set(parsedLoads.pairs.map((p) => `${p.sectionId}:${p.subjectId}`));
+          const ownedMap = new Map((owned ?? []).map((r) => [`${r.section_id}:${r.subject_id}`, r.id]));
+
+          const toRemoveIds = [...ownedMap.entries()]
+            .filter(([k]) => !wantedKeys.has(k))
+            .map(([, rowId]) => rowId);
+          if (toRemoveIds.length > 0) {
+            const { error: delErr } = await service
+              .from('section_subjects')
+              .delete()
+              .in('id', toRemoveIds);
+            if (delErr) {
+              return {
+                error: {
+                  message:
+                    'Could not unassign a class that already has student enrollments or evaluations. Edit or remove it in Assignments.',
+                },
+              };
+            }
+          }
+
+          const toAdd = parsedLoads.pairs.filter((p) => !ownedMap.has(`${p.sectionId}:${p.subjectId}`));
+          if (toAdd.length > 0) {
+            const { data: inserted, error: addErr } = await service
+              .from('section_subjects')
+              .insert(
+                toAdd.map((p) => ({
+                  semester_id: curSem.id,
+                  section_id: p.sectionId,
+                  subject_id: p.subjectId,
+                  faculty_id: id,
+                })),
+              )
+              .select('id, section_id');
+            if (addErr) return { error: addErr };
+            for (const row of inserted ?? []) {
+              const { error: enrErr } = await enrollSectionStudentsInClass(service, {
+                sectionSubjectId: row.id,
+                sectionId: row.section_id,
+                semesterId: curSem.id,
+              });
+              if (enrErr) return { error: enrErr };
+            }
+          }
+        }
+      }
 
       const authUpdate: { password?: string; user_metadata: { full_name: string; role: string } } = {
         user_metadata: { full_name: fullName, role },
@@ -449,5 +768,177 @@ export async function deleteUserAccount(_prev: AdminActionResult, fd: FormDataLi
     }
 
     return { error: null };
+  });
+}
+
+// ── CSV bulk imports (assignments & enrollments) ─────────────
+
+function normalizeKey(value: string): string {
+  return value.trim().toLowerCase().replace(/[\s-]+/g, ' ');
+}
+
+async function readCsvRows(fd: FormDataLike): Promise<{ rows: string[][]; error?: string }> {
+  const file = fd.get('csv_file');
+  let raw = str(fd, 'csv_text');
+  if (file instanceof File && file.size > 0) {
+    if (file.size > 2 * 1024 * 1024) {
+      return { rows: [], error: 'CSV file must be 2 MB or smaller.' };
+    }
+    raw = await file.text();
+  }
+  const rows = parseCsv(raw);
+  if (rows.length === 0) {
+    return { rows: [], error: 'Upload a CSV file or paste CSV rows first.' };
+  }
+  return { rows };
+}
+
+export async function importAssignmentsCsv(_prev: AdminActionResult, fd: FormDataLike) {
+  const supabase = await adminClient();
+  return run(supabase, 'import_assignments_csv', {}, async () => {
+    const { rows, error: csvErr } = await readCsvRows(fd);
+    if (csvErr) return { error: { message: csvErr } };
+
+    const service = await serviceClient();
+    const reader = service ?? supabase;
+    const [semsRes, secsRes, subsRes, profsRes] = await Promise.all([
+      reader.from('semesters').select('id, academic_year, term, is_current'),
+      reader.from('sections').select('id, year_level, name, program:programs(code)'),
+      reader.from('subjects').select('id, code'),
+      reader.from('profiles').select('id, full_name, role').eq('role', 'faculty'),
+    ]);
+    const loadErr = semsRes.error ?? secsRes.error ?? subsRes.error ?? profsRes.error;
+    if (loadErr) return { error: loadErr };
+
+    const semesters = semsRes.data ?? [];
+    const curSem = semesters.find((s) => s.is_current) ?? null;
+    const semByKey = new Map(
+      semesters.map((s) => [normalizeKey(`${s.academic_year} ${s.term}`), s.id]),
+    );
+    const secByKey = new Map<string, string>();
+    for (const s of secsRes.data ?? []) {
+      const prog = Array.isArray(s.program) ? s.program[0] : s.program;
+      if (prog?.code) {
+        secByKey.set(normalizeKey(`${prog.code} ${s.year_level}-${s.name}`), s.id);
+      }
+    }
+    const subByCode = new Map((subsRes.data ?? []).map((s) => [s.code.trim().toUpperCase(), s.id]));
+    const facByKey = new Map((profsRes.data ?? []).map((f) => [f.full_name.trim().toLowerCase(), f.id]));
+    if (service) {
+      const { data: userList } = await service.auth.admin.listUsers({ perPage: 1000 });
+      for (const u of userList?.users ?? []) {
+        if (u.email && profsRes.data?.some((f) => f.id === u.id)) {
+          facByKey.set(u.email.trim().toLowerCase(), u.id);
+        }
+      }
+    }
+
+    const startIdx = /^(section|program)$/i.test(rows[0]?.[0] ?? '') ? 1 : 0;
+    const dataRows = rows.slice(startIdx);
+    if (dataRows.length === 0) return { error: { message: 'CSV has no data rows.' } };
+
+    const payload: { semester_id: string; section_id: string; subject_id: string; faculty_id: string }[] = [];
+    for (let i = 0; i < dataRows.length; i++) {
+      const line = startIdx + i + 1;
+      const [secRaw = '', subRaw = '', facRaw = '', semRaw = ''] = dataRows[i];
+      const sectionId = secByKey.get(normalizeKey(secRaw));
+      if (!sectionId) return { error: { message: `Row ${line}: unknown section "${secRaw}" (use e.g. BSCS 4-A).` } };
+      const subjectId = subByCode.get(subRaw.trim().toUpperCase());
+      if (!subjectId) return { error: { message: `Row ${line}: unknown subject code "${subRaw}".` } };
+      const facultyId = facByKey.get(facRaw.trim().toLowerCase());
+      if (!facultyId) return { error: { message: `Row ${line}: unknown faculty "${facRaw}".` } };
+      const semesterId = semRaw.trim() ? semByKey.get(normalizeKey(semRaw)) : curSem?.id;
+      if (!semesterId) return { error: { message: `Row ${line}: semester not found (or no current semester set).` } };
+      payload.push({ semester_id: semesterId, section_id: sectionId, subject_id: subjectId, faculty_id: facultyId });
+    }
+
+    const { data: upserted, error: upErr } = await reader
+      .from('section_subjects')
+      .upsert(payload, { onConflict: 'section_id,subject_id,semester_id' })
+      .select('id, section_id, semester_id');
+    if (upErr) return { error: upErr };
+
+    for (const row of upserted ?? []) {
+      const { error: enrErr } = await enrollSectionStudentsInClass(reader, {
+        sectionSubjectId: row.id,
+        sectionId: row.section_id,
+        semesterId: row.semester_id,
+      });
+      if (enrErr) return { error: enrErr };
+    }
+
+    return { error: null, message: `Imported ${payload.length} class assignment${payload.length === 1 ? '' : 's'}.` };
+  });
+}
+
+export async function importEnrollmentsCsv(_prev: AdminActionResult, fd: FormDataLike) {
+  const supabase = await adminClient();
+  return run(supabase, 'import_enrollments_csv', {}, async () => {
+    const { rows, error: csvErr } = await readCsvRows(fd);
+    if (csvErr) return { error: { message: csvErr } };
+
+    const service = await serviceClient();
+    const reader = service ?? supabase;
+    const [semsRes, classesRes, studentsRes] = await Promise.all([
+      reader.from('semesters').select('id, academic_year, term, is_current'),
+      reader
+        .from('section_subjects')
+        .select('id, semester_id, section:sections(year_level, name, program:programs(code)), subject:subjects(code)'),
+      reader.from('profiles').select('id, student_no, full_name').eq('role', 'student'),
+    ]);
+    const loadErr = semsRes.error ?? classesRes.error ?? studentsRes.error;
+    if (loadErr) return { error: loadErr };
+
+    const semesters = semsRes.data ?? [];
+    const curSem = semesters.find((s) => s.is_current) ?? null;
+    const semByKey = new Map(semesters.map((s) => [normalizeKey(`${s.academic_year} ${s.term}`), s.id]));
+
+    const studentByKey = new Map<string, string>();
+    for (const st of studentsRes.data ?? []) {
+      if (st.student_no) studentByKey.set(st.student_no.trim().toLowerCase(), st.id);
+      if (st.full_name) studentByKey.set(st.full_name.trim().toLowerCase(), st.id);
+    }
+
+    const classByKey = new Map<string, string>();
+    for (const c of classesRes.data ?? []) {
+      const sec = Array.isArray(c.section) ? c.section[0] : c.section;
+      const prog = sec ? (Array.isArray(sec.program) ? sec.program[0] : sec.program) : null;
+      const sub = Array.isArray(c.subject) ? c.subject[0] : c.subject;
+      if (prog?.code && sec && sub?.code) {
+        const secKey = normalizeKey(`${prog.code} ${sec.year_level}-${sec.name}`);
+        classByKey.set(`${c.semester_id}|${secKey}|${sub.code.trim().toUpperCase()}`, c.id);
+      }
+    }
+
+    const startIdx = /^student/i.test(rows[0]?.[0] ?? '') ? 1 : 0;
+    const dataRows = rows.slice(startIdx);
+    if (dataRows.length === 0) return { error: { message: 'CSV has no data rows.' } };
+
+    const payload: { student_id: string; section_subject_id: string }[] = [];
+    for (let i = 0; i < dataRows.length; i++) {
+      const line = startIdx + i + 1;
+      const [stuRaw = '', secRaw = '', subRaw = '', semRaw = ''] = dataRows[i];
+      const studentId = studentByKey.get(stuRaw.trim().toLowerCase());
+      if (!studentId) return { error: { message: `Row ${line}: unknown student "${stuRaw}".` } };
+      const semesterId = semRaw.trim() ? semByKey.get(normalizeKey(semRaw)) : curSem?.id;
+      if (!semesterId) return { error: { message: `Row ${line}: semester not found.` } };
+      const key = `${semesterId}|${normalizeKey(secRaw)}|${subRaw.trim().toUpperCase()}`;
+      const classId = classByKey.get(key);
+      if (!classId) {
+        return {
+          error: {
+            message: `Row ${line}: no class assignment for "${secRaw}" · "${subRaw}" in that semester.`,
+          },
+        };
+      }
+      payload.push({ student_id: studentId, section_subject_id: classId });
+    }
+
+    const { error: enrErr } = await reader
+      .from('enrollments')
+      .upsert(payload, { onConflict: 'student_id,section_subject_id', ignoreDuplicates: true });
+    if (enrErr) return { error: enrErr };
+
+    return { error: null, message: `Imported ${payload.length} enrollment${payload.length === 1 ? '' : 's'}.` };
   });
 }

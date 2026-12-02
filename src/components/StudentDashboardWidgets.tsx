@@ -6,8 +6,10 @@ import { useRouter } from 'next/navigation';
 import {
   IconArrowRight,
   IconBell,
+  IconClipboardText,
   IconSealCheck,
 } from '@/components/icons';
+import { joinClassByCode } from '@/lib/actions/evaluation';
 import {
   ensureNotificationWorker,
   readNotificationPrefs,
@@ -223,6 +225,93 @@ export function ReceiptLookupCard({ latestReceiptId }: { latestReceiptId: string
           </span>
         )}
       </div>
+    </div>
+  );
+}
+
+export function JoinClassByCodeCard() {
+  const router = useRouter();
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setError(null);
+    setStatus(null);
+    setBusy(true);
+    try {
+      const res = await joinClassByCode(code);
+      if (!res.ok) {
+        setError(res.error ?? 'Could not join class.');
+      } else {
+        setCode('');
+        setStatus(
+          res.alreadyEnrolled
+            ? `Already enrolled in ${res.classLabel}.`
+            : `Added ${res.classLabel} to your evaluations.`,
+        );
+        router.refresh();
+      }
+    } catch {
+      setError('Unable to reach the server right now.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
+      <div className="flex items-start gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-tint-gold-border bg-tint-gold text-gold-text">
+          <IconClipboardText className="h-5 w-5" />
+        </div>
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">Join a class with a code</h2>
+          <p className="text-xs text-zinc-600 mt-0.5">
+            Missing a subject or enrolled in another section? Enter the class join code from your instructor.
+          </p>
+        </div>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-2.5" noValidate>
+        <div>
+          <label htmlFor="class-join-code" className="label">
+            Class join code
+          </label>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              id="class-join-code"
+              type="text"
+              value={code}
+              onChange={(e) => {
+                setCode(e.target.value.toUpperCase());
+                if (error) setError(null);
+                if (status) setStatus(null);
+              }}
+              placeholder="e.g. A1B2C3D4"
+              aria-describedby={error ? 'class-join-code-error' : undefined}
+              className="input min-h-11 flex-1 uppercase font-mono tracking-wider"
+              maxLength={24}
+            />
+            <button type="submit" disabled={busy} className="btn min-h-11 px-4 py-2 text-xs shrink-0">
+              {busy ? 'Joining...' : 'Join class'}
+            </button>
+          </div>
+          {error && (
+            <p id="class-join-code-error" role="alert" className="mt-1.5 text-xs text-destructive font-medium">
+              {error}
+            </p>
+          )}
+          {status && (
+            <p role="status" className="mt-1.5 text-xs text-positive font-medium">
+              {status}
+            </p>
+          )}
+        </div>
+      </form>
     </div>
   );
 }

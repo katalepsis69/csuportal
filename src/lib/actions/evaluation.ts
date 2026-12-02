@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
 export type SubmitInput = {
@@ -138,4 +139,57 @@ export async function saveDraft(input: DraftInput): Promise<SubmitResult> {
     return { ok: false, error: FRIENDLY[result?.error ?? ''] ?? 'Could not save draft.' };
   }
   return { ok: true };
+}
+
+export type JoinClassResult = {
+  ok: boolean;
+  error?: string;
+  alreadyEnrolled?: boolean;
+  classLabel?: string;
+};
+
+/** Enrolls the signed-in student into a current-semester class by its join code. */
+export async function joinClassByCode(code: string): Promise<JoinClassResult> {
+  const normalized = code.trim().toUpperCase();
+  if (normalized.length < 4 || normalized.length > 24) {
+    return { ok: false, error: 'Enter the class join code from your instructor or college office.' };
+  }
+
+  const supabase = await getClient();
+  const { data: userData } = await supabase.auth.getUser();
+  if (!userData.user) return { ok: false, error: 'Please sign in again.' };
+
+  const { data, error } = await supabase.rpc('rpc_join_class_by_code', {
+    p_code: normalized,
+  });
+  if (error) return { ok: false, error: error.message };
+
+  const res = data as {
+    ok?: boolean;
+    error?: string;
+    already_enrolled?: boolean;
+    class?: {
+      subject_code?: string;
+      subject_name?: string;
+      section_name?: string;
+      faculty_name?: string;
+    };
+  } | null;
+
+  if (!res?.ok) {
+    if (res?.error === 'invalid_code') {
+      return { ok: false, error: 'No active class matches that code for the current semester.' };
+    }
+    return { ok: false, error: 'Could not join class right now.' };
+  }
+
+  revalidatePath('/student');
+  const label = res.class
+    ? `${res.class.subject_code} (${res.class.section_name}) · ${res.class.faculty_name}`
+    : 'class';
+  return {
+    ok: true,
+    alreadyEnrolled: Boolean(res.already_enrolled),
+    classLabel: label,
+  };
 }

@@ -10,6 +10,10 @@ type ProfileDetailRow = {
   year_level: number | null;
   avatar_url: string | null;
   program: { code: string; name: string } | { code: string; name: string }[] | null;
+  section:
+    | { year_level: number; name: string; program: { code: string } | { code: string }[] | null }
+    | { year_level: number; name: string; program: { code: string } | { code: string }[] | null }[]
+    | null;
 };
 
 export default async function SettingsPage() {
@@ -22,7 +26,9 @@ export default async function SettingsPage() {
     userId
       ? supabase
           .from('profiles')
-          .select('full_name, student_no, year_level, avatar_url, program:programs(code, name)')
+          .select(
+            'full_name, student_no, year_level, avatar_url, program:programs(code, name), section:sections(year_level, name, program:programs(code))',
+          )
           .eq('id', userId)
           .maybeSingle()
       : Promise.resolve({ data: null }),
@@ -31,6 +37,13 @@ export default async function SettingsPage() {
   const detail = detailData as ProfileDetailRow | null;
   const prog = Array.isArray(detail?.program) ? detail?.program[0] : detail?.program;
   const programLabel = prog ? `${prog.name} (${prog.code})` : null;
+  const sec = Array.isArray(detail?.section) ? detail?.section[0] : detail?.section;
+  const secProg = sec ? (Array.isArray(sec.program) ? sec.program[0] : sec.program) : null;
+  const sectionLabel = sec
+    ? secProg?.code
+      ? `${secProg.code} ${sec.year_level}-${sec.name}`
+      : `${sec.year_level}-${sec.name}`
+    : null;
 
   return (
     <div className="space-y-6">
@@ -56,6 +69,7 @@ export default async function SettingsPage() {
           avatarUrl: detail?.avatar_url ?? profile.avatar_url,
           programLabel,
           yearLevel: detail?.year_level ?? null,
+          sectionLabel,
         }}
       />
     </div>

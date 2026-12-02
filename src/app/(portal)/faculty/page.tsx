@@ -73,6 +73,7 @@ export default async function FacultyPage({
     subject_name: s.subject_name,
     section_name: s.section_name,
     semester_label: !semesterId && s.academic_year && s.term ? `${s.academic_year} ${s.term}` : undefined,
+    join_code: s.join_code ?? null,
     evals: s.evals,
     avg_rating: s.avg_rating,
   }));

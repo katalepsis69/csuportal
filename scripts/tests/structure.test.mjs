@@ -22,7 +22,7 @@ function walk(dir) {
 test('admin actions surface errors and write the audit trail (nothing silent)', () => {
   const src = read('src/lib/actions/admin.ts');
   const actions = src.match(/export async function/g) ?? [];
-  assert.equal(actions.length, 15, 'expected the 15 admin actions');
+  assert.equal(actions.length, 22, 'expected the 22 admin actions');
   const handled = src.match(/return run\(/g) ?? [];
   assert.equal(handled.length, actions.length,
     'every admin action must return run(...) so its DB error is captured and audited');
@@ -245,7 +245,8 @@ test('dead-end and UI regression guards: views, Escape, empty semesters, wrappin
     'student tab switching must run client-side via StudentPortalTabs');
 
   const usersTable = read('src/components/dashboard/AdminUsersTable.tsx');
-  assert.ok(adminPage.includes('createStaffAccount') && usersTable.includes('updateUserRole'),
+  const staffProvision = read('src/components/dashboard/StaffProvisionCard.tsx');
+  assert.ok(adminPage.includes('StaffProvisionCard') && staffProvision.includes('createStaffAccount') && usersTable.includes('updateUserRole'),
     'admin directory must expose staff account creation and role adjustment UI');
   assert.ok(
     usersTable.includes('updateUserAccount') &&
@@ -272,8 +273,8 @@ test('dead-end and UI regression guards: views, Escape, empty semesters, wrappin
     'Reports page must auto-submit filter changes and render explicit empty states');
   assert.ok(nav.includes('CURRICULUM_TABS') && adminPage.includes('inCurriculum &&'),
     'admin sub-tab bar must scope to Curriculum & Setup tabs without duplicating sidebar links');
-  assert.ok(adminPage.includes('name="program_id"') && adminPage.includes('name="subject_id"'),
-    'staff provisioning form must allow designating a program and optional initial faculty subject');
+  assert.ok(staffProvision.includes('name="program_id"') && staffProvision.includes('name="assignment_targets"'),
+    'staff provisioning form must allow designating a program and teaching load checklist');
   assert.ok(
     adminPage.includes("requireRole('dean', 'admin')") &&
       !adminPage.includes('<option value="admin">Administrator</option>') &&

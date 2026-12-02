@@ -9,8 +9,10 @@ import {
   admin,
   cleanupOpenClass,
   cleanupTestStudent,
+  cleanupTestUser,
   createOpenClass,
   createTestStudent,
+  createTestUser,
   rest,
   signIn,
 } from './helpers.mjs';
@@ -235,6 +237,7 @@ test('rpc_public_programs returns programs to anon without exposing other tables
 
 test('rpc_set_current_semester rejects non-admin callers and unknown ids', async () => {
   const student = await createTestStudent();
+  const deanUser = await createTestUser('dean', 'API Test Dean');
   try {
     const s = await signIn(student.email, student.password);
     const denied = await rest(s.token)('/rpc/rpc_set_current_semester', {
@@ -243,8 +246,8 @@ test('rpc_set_current_semester rejects non-admin callers and unknown ids', async
     });
     assert.ok(!denied.ok || denied.body?.ok === false, 'student must not switch current semester');
 
-    const adminUser = await signIn('admin@cetc.test');
-    const missing = await rest(adminUser.token)('/rpc/rpc_set_current_semester', {
+    const d = await signIn(deanUser.email, deanUser.password);
+    const missing = await rest(d.token)('/rpc/rpc_set_current_semester', {
       method: 'POST',
       body: JSON.stringify({ p_id: crypto.randomUUID() }),
     });
@@ -254,19 +257,40 @@ test('rpc_set_current_semester rejects non-admin callers and unknown ids', async
     assert.equal(currents?.length, 1, 'exactly one current semester must remain');
   } finally {
     await cleanupTestStudent(student.id);
+    await cleanupTestUser(deanUser.id);
   }
 });
 
 test('rpc_faculty_overview separates per_subject by semester and lists 0-eval classes', async () => {
-  const f = await signIn('maria@cetc.test');
-  const { body } = await rest(f.token)('/rpc/rpc_faculty_overview', {
-    method: 'POST',
-    body: JSON.stringify({ p_semester_id: null }),
-  });
-  assert.ok(Array.isArray(body?.per_subject), 'per_subject must be an array');
-  // Seeded maria@cetc.test teaches IT101 Section A in both 2025-2026 2nd and 2026-2027 1st
-  const it101Rows = body.per_subject.filter((s) => s.subject_code === 'IT101' && s.section_name === 'A');
-  assert.ok(it101Rows.length >= 2, `expected distinct semester rows for IT101 A, got ${it101Rows.length}`);
-  assert.ok(it101Rows.every((s) => typeof s.academic_year === 'string' && typeof s.term === 'string'),
-    'per_subject rows must include academic_year and term');
+  const faculty = await createTestUser('faculty', 'API Test Faculty');
+  const cls1 = await createOpenClass({ facultyId: faculty.id });
+  const cls2 = await createOpenClass({ facultyId: faculty.id });
+  try {
+    // Share same subject & section name across two distinct semesters on one faculty
+    await admin
+      .from('section_subjects')
+      .update({ subject_id: cls1.subjectId })
+      .eq('id', cls2.classId);
+
+    const f = await signIn(faculty.email, faculty.password);
+    const { body } = await rest(f.token)('/rpc/rpc_faculty_overview', {
+      method: 'POST',
+      body: JSON.stringify({ p_semester_id: null }),
+    });
+    assert.ok(Array.isArray(body?.per_subject), 'per_subject must be an array');
+    assert.equal(body.per_subject.length, 2, `expected 2 distinct semester rows, got ${body.per_subject.length}`);
+    assert.ok(
+      body.per_subject.every(
+        (s) =>
+          typeof s.academic_year === 'string' &&
+          typeof s.term === 'string' &&
+          s.evals === 0,
+      ),
+      'per_subject rows must include academic_year, term, and 0-eval classes',
+    );
+  } finally {
+    await cleanupOpenClass(cls1);
+    await cleanupOpenClass(cls2);
+    await cleanupTestUser(faculty.id);
+  }
 });

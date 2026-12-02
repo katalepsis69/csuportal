@@ -13,7 +13,7 @@ import {
 } from '@/components/icons';
 import { DbNotice } from '@/components/DbNotice';
 import { NotificationWatcher } from '@/components/NotificationWatcher';
-import { DeviceRemindersCard, ReceiptLookupCard } from '@/components/StudentDashboardWidgets';
+import { DeviceRemindersCard, JoinClassByCodeCard, ReceiptLookupCard } from '@/components/StudentDashboardWidgets';
 import { StudentPortalTabs, StudentViewLink } from '@/components/StudentPortalTabs';
 
 export const dynamic = 'force-dynamic';
@@ -255,6 +255,7 @@ export default async function StudentPage({
               </div>
 
               <DeviceRemindersCard />
+              <JoinClassByCodeCard />
             </div>
 
             <div className="space-y-4">
@@ -345,6 +346,7 @@ export default async function StudentPage({
         pendingCount={pending.length}
         overviewNode={overviewNode}
         pendingNode={
+        <div className="space-y-6">
         <section id="pending" className="scroll-mt-20 rounded-2xl border border-border bg-card overflow-hidden">
         <div className="flex items-center justify-between p-4 px-6 border-b border-tint-gold-border bg-tint-gold">
           <div className="flex items-center gap-2">
@@ -412,6 +414,8 @@ export default async function StudentPage({
           </div>
         )}
       </section>
+      <JoinClassByCodeCard />
+        </div>
         }
         completedNode={
         <div className="space-y-6">

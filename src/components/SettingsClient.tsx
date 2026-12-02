@@ -34,6 +34,7 @@ type SettingsProfile = {
   avatarUrl: string | null;
   programLabel: string | null;
   yearLevel: number | null;
+  sectionLabel: string | null;
 };
 
 const ROLE_LABELS: Record<Role, string> = {
@@ -456,9 +457,15 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
               <dd className="font-medium text-foreground">{yearLabel}</dd>
             </div>
           )}
+          {profile.sectionLabel && (
+            <div className="flex items-center justify-between gap-4 py-3">
+              <dt className="shrink-0 font-medium text-zinc-600">Section</dt>
+              <dd className="font-medium text-foreground">{profile.sectionLabel}</dd>
+            </div>
+          )}
         </dl>
         <p className="text-[11px] text-zinc-600">
-          Student ID, program, and role are managed by the college office.
+          Student ID, program, section, and role are managed by the college office.
         </p>
       </section>
 

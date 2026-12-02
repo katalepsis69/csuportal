@@ -4,12 +4,15 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   IconArrowLeft,
-  IconCheck,
   IconCheckCircle,
-  IconEye,
-  IconEyeSlash,
   IconWarningCircle,
 } from '@/components/icons';
+import {
+  AuthPasswordField,
+  DEFAULT_PROGRAM_OPTIONS,
+  type ProgramOption,
+  type SectionOption,
+} from '@/components/login/auth-fields';
 import {
   completeStudentProfile,
   prepareStudentSignup,
@@ -24,16 +27,6 @@ import {
 
 export type PortalType = 'student' | 'staff';
 type FormMode = 'login' | 'signup' | 'forgot';
-type ProgramOption = { code: string; name: string };
-
-const DEFAULT_PROGRAM_OPTIONS: ProgramOption[] = [
-  { code: 'BSCE', name: 'Bachelor of Science in Civil Engineering' },
-  { code: 'BSIT', name: 'Bachelor of Science in Information Technology' },
-  { code: 'BSCS', name: 'Bachelor of Science in Computer Science' },
-  { code: 'BSIS', name: 'Bachelor of Science in Information Systems' },
-  { code: 'BSIndT-CT', name: 'Bachelor of Science in Industrial Technology — Major in Civil Technology' },
-  { code: 'BSIndT-ET', name: 'Bachelor of Science in Industrial Technology — Major in Electrical Technology' },
-];
 
 /**
  * Authentication card handling sign-in, two-step student registration, and
@@ -57,8 +50,10 @@ export function AuthCard({
   const [studentId, setStudentId] = useState('');
   const [studentEmail, setStudentEmail] = useState('');
   const [programs, setPrograms] = useState<ProgramOption[]>(DEFAULT_PROGRAM_OPTIONS);
+  const [sections, setSections] = useState<SectionOption[]>([]);
   const [programCode, setProgramCode] = useState('BSIT');
   const [yearLevel, setYearLevel] = useState('1');
+  const [sectionName, setSectionName] = useState('A');
 
   // Staff form state
   const [staffEmail, setStaffEmail] = useState('');
@@ -87,18 +82,37 @@ export function AuthCard({
     if (portal !== 'student') return;
     let alive = true;
     import('@/lib/supabase/client')
-      .then(({ createClient }) => createClient().rpc('rpc_public_programs'))
-      .then(({ data }) => {
-        if (!alive || !Array.isArray(data) || data.length === 0) return;
-        const rows = data as ProgramOption[];
-        setPrograms(rows);
-        setProgramCode((cur) => (rows.some((p) => p.code === cur) ? cur : rows[0].code));
+      .then(({ createClient }) => {
+        const supabase = createClient();
+        return Promise.all([supabase.rpc('rpc_public_programs'), supabase.rpc('rpc_public_sections')]);
+      })
+      .then(([progRes, secRes]) => {
+        if (!alive) return;
+        if (Array.isArray(progRes.data) && progRes.data.length > 0) {
+          const rows = progRes.data as ProgramOption[];
+          setPrograms(rows);
+          setProgramCode((cur) => (rows.some((p) => p.code === cur) ? cur : rows[0].code));
+        }
+        if (Array.isArray(secRes.data)) {
+          setSections(secRes.data as SectionOption[]);
+        }
       })
       .catch(() => {});
     return () => {
       alive = false;
     };
   }, [portal]);
+
+  const availableSectionNames = (() => {
+    const yr = Number.parseInt(yearLevel, 10);
+    const matches = sections
+      .filter((s) => s.program_code === programCode && s.year_level === yr)
+      .map((s) => s.name);
+    return matches.length > 0 ? matches : ['A'];
+  })();
+  const effectiveSectionName = availableSectionNames.includes(sectionName)
+    ? sectionName
+    : availableSectionNames[0];
 
   // Signup expects 7 digits (2-digit year + 5 digits, e.g. 2312345).
   // Login & forgot also accept email or legacy YYYY-XXXX demo IDs without auto-inserting dashes.
@@ -327,6 +341,7 @@ export function AuthCard({
           const profileRes = await completeStudentProfile({
             programCode,
             yearLevel: parseInt(yearLevel, 10),
+            sectionName: effectiveSectionName,
           });
           if (!profileRes.ok) {
             setError(profileRes.error ?? 'Account verified, but profile details failed to save.');
@@ -680,14 +695,14 @@ export function AuthCard({
         )}
 
         {portal === 'student' && mode === 'signup' && signupStep === 2 && (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="sm:col-span-3">
               <label className="label" htmlFor="programCode">
                 Degree Program <span className="text-negative" aria-hidden="true">*</span>
               </label>
               <select
                 id="programCode"
-                className="input cursor-pointer"
+                className="input cursor-pointer min-h-11"
                 value={programCode}
                 onChange={(e) => setProgramCode(e.target.value)}
               >
@@ -699,13 +714,13 @@ export function AuthCard({
               </select>
             </div>
 
-            <div>
+            <div className="sm:col-span-2">
               <label className="label" htmlFor="yearLevel">
                 Year Level <span className="text-negative" aria-hidden="true">*</span>
               </label>
               <select
                 id="yearLevel"
-                className="input cursor-pointer"
+                className="input cursor-pointer min-h-11"
                 value={yearLevel}
                 onChange={(e) => setYearLevel(e.target.value)}
               >
@@ -713,6 +728,24 @@ export function AuthCard({
                 <option value="2">2nd Year</option>
                 <option value="3">3rd Year</option>
                 <option value="4">4th Year</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="label" htmlFor="sectionName">
+                Section <span className="text-negative" aria-hidden="true">*</span>
+              </label>
+              <select
+                id="sectionName"
+                className="input cursor-pointer min-h-11"
+                value={effectiveSectionName}
+                onChange={(e) => setSectionName(e.target.value)}
+              >
+                {availableSectionNames.map((sec) => (
+                  <option key={sec} value={sec}>
+                    Section {sec}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -803,85 +836,17 @@ export function AuthCard({
         {(mode === 'login' ||
           (portal === 'student' && mode === 'signup' && signupStep === 2) ||
           (mode === 'forgot' && forgotStep === 2)) && (
-          <div>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <label className="label !mb-0" htmlFor="passwordInput">
-                {mode === 'forgot' ? 'New Password' : 'Password'}{' '}
-                <span className="text-negative" aria-hidden="true">*</span>
-              </label>
-              {mode === 'login' ? (
-                <button
-                  type="button"
-                  onClick={() => switchMode('forgot')}
-                  className="rounded-md px-1.5 py-0.5 text-xs font-medium text-primary underline-offset-4 hover:underline"
-                >
-                  Forgot password?
-                </button>
-              ) : (
-                <span
-                  id="password-hint"
-                  className={`inline-flex items-center gap-1 text-xs ${
-                    password.length >= 8
-                      ? 'font-medium text-positive'
-                      : touched.password
-                      ? 'text-negative'
-                      : 'text-zinc-600'
-                  }`}
-                >
-                  <IconCheck className="h-3.5 w-3.5 shrink-0" />
-                  <span>8+ characters</span>
-                </span>
-              )}
-            </div>
-
-            <div className="relative">
-              <input
-                id="passwordInput"
-                type={showPassword ? 'text' : 'password'}
-                className={`input pr-12 ${
-                  touched.password && !isPasswordValid
-                    ? 'border-negative focus:border-negative focus:ring-negative/25'
-                    : ''
-                }`}
-                placeholder={
-                  mode === 'signup' || mode === 'forgot'
-                    ? 'At least 8 characters'
-                    : 'Enter password'
-                }
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onBlur={() => markTouched('password')}
-                aria-invalid={touched.password && !isPasswordValid}
-                aria-describedby={
-                  mode === 'signup' || mode === 'forgot'
-                    ? 'password-hint'
-                    : touched.password && !isPasswordValid
-                    ? 'password-error'
-                    : undefined
-                }
-                required
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                className="absolute right-0.5 top-1/2 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-lg text-zinc-600 transition-colors hover:text-foreground"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-              >
-                {showPassword ? (
-                  <IconEyeSlash className="h-4 w-4" />
-                ) : (
-                  <IconEye className="h-4 w-4" />
-                )}
-              </button>
-            </div>
-
-            {touched.password && !isPasswordValid && mode === 'login' && (
-              <p id="password-error" className="mt-1.5 text-xs text-negative">
-                Enter your password.
-              </p>
-            )}
-          </div>
+          <AuthPasswordField
+            mode={mode}
+            password={password}
+            showPassword={showPassword}
+            touched={!!touched.password}
+            isPasswordValid={isPasswordValid}
+            onChange={setPassword}
+            onBlur={() => markTouched('password')}
+            onToggleShow={() => setShowPassword((prev) => !prev)}
+            onForgot={() => switchMode('forgot')}
+          />
         )}
 
         {/* ================= PRIMARY ACTIONS ================= */}
