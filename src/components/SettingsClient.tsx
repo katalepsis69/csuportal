@@ -68,7 +68,7 @@ function StatusAlert({ msg }: { msg: { type: 'ok' | 'err'; text: string } | null
       ) : (
         <IconCheckCircle className="h-4 w-4 shrink-0" />
       )}
-      <span>{msg.text}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{msg.text}</span>
     </p>
   );
 }
@@ -341,9 +341,9 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
           : { label: 'Off on this device', tone: 'bg-tint-gold text-gold-text border-tint-gold-border' };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       {/* 1. Profile & Institutional Details */}
-      <section className="card space-y-5">
+      <section className="card min-w-0 space-y-5">
         <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-tint-maroon-border bg-tint-maroon text-primary">
@@ -463,7 +463,7 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
       </section>
 
       {/* 2. Phone & Browser Notifications */}
-      <section className="card space-y-5">
+      <section className="card min-w-0 space-y-5">
         <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-tint-gold-border bg-tint-gold text-gold-text">
@@ -505,25 +505,39 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
             </button>
           </div>
 
-          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl border border-border px-3.5 py-2.5 hover:bg-muted/40">
-            <span className="text-xs font-medium text-foreground">
+          <label
+            className={`flex min-h-11 items-center justify-between gap-3 rounded-xl border border-border px-3.5 py-2.5 ${
+              permission === 'unsupported' || permission === 'denied'
+                ? 'cursor-not-allowed opacity-60'
+                : 'cursor-pointer hover:bg-muted/40'
+            }`}
+          >
+            <span className="min-w-0 text-xs font-medium text-foreground">
               Notify when an evaluation window is open with pending subjects
             </span>
             <input
               type="checkbox"
               checked={prefs.windowOpen}
+              disabled={permission === 'unsupported' || permission === 'denied'}
               onChange={() => handleToggleSubPref('windowOpen')}
               className="h-4 w-4 shrink-0 accent-primary"
             />
           </label>
 
-          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl border border-border px-3.5 py-2.5 hover:bg-muted/40">
-            <span className="text-xs font-medium text-foreground">
+          <label
+            className={`flex min-h-11 items-center justify-between gap-3 rounded-xl border border-border px-3.5 py-2.5 ${
+              permission === 'unsupported' || permission === 'denied'
+                ? 'cursor-not-allowed opacity-60'
+                : 'cursor-pointer hover:bg-muted/40'
+            }`}
+          >
+            <span className="min-w-0 text-xs font-medium text-foreground">
               Remind when the closing deadline is within 3 days
             </span>
             <input
               type="checkbox"
               checked={prefs.deadlineSoon}
+              disabled={permission === 'unsupported' || permission === 'denied'}
               onChange={() => handleToggleSubPref('deadlineSoon')}
               className="h-4 w-4 shrink-0 accent-primary"
             />
@@ -547,6 +561,10 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
           <p className="rounded-lg border border-border bg-background/60 px-3 py-2 text-xs text-zinc-600">
             Browser notifications are blocked for this site. Open your browser site settings and allow notifications to turn them on.
           </p>
+        ) : permission === 'unsupported' ? (
+          <p className="rounded-lg border border-border bg-background/60 px-3 py-2 text-xs text-zinc-600">
+            Notifications are unavailable in this in-app browser. Open the portal in Chrome or Safari to enable alerts.
+          </p>
         ) : null}
 
         <p className="text-[11px] leading-relaxed text-zinc-600">
@@ -556,7 +574,7 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
       </section>
 
       {/* 3. Password & Security */}
-      <section className="card space-y-5 lg:col-span-2">
+      <section className="card min-w-0 space-y-5 lg:col-span-2">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-tint-slate-border bg-tint-slate text-slate-text">
@@ -579,7 +597,7 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
           </span>
         </div>
 
-        <form onSubmit={handleChangePassword} className="grid gap-4 sm:grid-cols-2 lg:max-w-2xl">
+        <form onSubmit={handleChangePassword} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:max-w-2xl">
           <div>
             <label className="label" htmlFor="settings-new-pw">
               New password

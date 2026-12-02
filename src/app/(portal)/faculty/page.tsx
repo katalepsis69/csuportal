@@ -165,7 +165,7 @@ export default async function FacultyPage({
 
         <FacultyClassesTable classes={classes} />
 
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <div className="card">
             <div className="flex items-center justify-between mb-4">
               <div>
@@ -219,7 +219,7 @@ export default async function FacultyPage({
             <span className="text-[11px] text-muted-foreground">Identity-free by schema</span>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {(overview.comments ?? []).slice(0, 20).map((c, i) => (
               <div
                 key={i}

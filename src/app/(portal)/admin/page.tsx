@@ -234,7 +234,7 @@ export default async function AdminPage({
               </div>
               <AdminForm
                 action={createStaffAccount}
-                className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end"
+                className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end"
               >
                 <div>
                   <label htmlFor="staff-name" className="label">Full name</label>
@@ -408,7 +408,7 @@ export default async function AdminPage({
 
             <div className="card">
               <h2 className="mb-3 text-sm font-semibold">Add semester</h2>
-              <AdminForm action={createSemester} className="grid gap-3 sm:grid-cols-5">
+              <AdminForm action={createSemester} className="grid grid-cols-1 gap-3 sm:grid-cols-5">
                 <div>
                   <label className="label" htmlFor="sem-academic-year">Academic Year</label>
                   <input id="sem-academic-year" name="academic_year" placeholder="2026-2027" className="input min-h-11" required />
@@ -641,7 +641,7 @@ export default async function AdminPage({
                   <Link href="/admin?tab=subjects" className="font-semibold text-primary hover:underline">subject</Link>, and faculty account exist before creating a class assignment.
                 </p>
               ) : (
-                <AdminForm action={createAssignment} className="grid gap-3 sm:grid-cols-5">
+                <AdminForm action={createAssignment} className="grid grid-cols-1 gap-3 sm:grid-cols-5">
                   <div>
                     <label className="label" htmlFor="asg-semester">Semester</label>
                     <select id="asg-semester" name="semester_id" className="input" required>
@@ -732,7 +732,7 @@ export default async function AdminPage({
             </div>
             <div className="card">
               <h2 className="mb-3 text-sm font-semibold">Add question</h2>
-              <AdminForm action={createQuestion} className="grid gap-3 sm:grid-cols-4 items-end">
+              <AdminForm action={createQuestion} className="grid grid-cols-1 gap-3 sm:grid-cols-4 items-end">
                 <div>
                   <label className="label" htmlFor="q-category">Category</label>
                   <input id="q-category" name="category" className="input min-h-11" placeholder="Teaching" required />
@@ -814,7 +814,7 @@ export default async function AdminPage({
                   )}
                 </p>
               ) : (
-                <AdminForm action={createEnrollment} className="grid gap-3 sm:grid-cols-3">
+                <AdminForm action={createEnrollment} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
                     <label className="label" htmlFor="enr-student">Student</label>
                     <select id="enr-student" name="student_id" className="input" required>

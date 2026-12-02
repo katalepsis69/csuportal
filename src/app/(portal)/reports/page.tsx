@@ -126,7 +126,7 @@ export default async function ReportsPage({
       const rate = enrolledCount > 0 ? `${Math.round((submittedCount / enrolledCount) * 100)}%` : '—';
       preview = (
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="card">
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Participation</div>
               <div className="mt-1 font-display text-2xl font-bold text-foreground tabular-nums">
@@ -314,7 +314,7 @@ export default async function ReportsPage({
       }[];
       preview = (
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="card border-tint-sage-border bg-tint-sage">
               <div className="text-xs font-semibold uppercase tracking-wider text-positive">Positive</div>
               <div className="mt-1 font-display text-2xl font-bold text-foreground tabular-nums">{c.positive ?? 0}</div>

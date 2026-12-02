@@ -288,4 +288,16 @@ test('dead-end and UI regression guards: views, Escape, empty semesters, wrappin
     charts.includes("total === 1 ? 'response' : 'responses'") && !charts.includes('<PieChart>'),
     'SentimentPie must render a clean non-overlapping proportion bar with singular/plural response counts',
   );
+
+  // Mobile overflow guards: responsive CSS grids must declare grid-cols-1 so tracks do not size to max-content on 360px phones,
+  // and AuthCard alert text must wrap long emails without spilling out of the banner.
+  assert.ok(
+    authCard.includes('[overflow-wrap:anywhere]') && authCard.includes('min-w-0 flex-1'),
+    'AuthCard alerts must wrap long email addresses cleanly on mobile',
+  );
+  const settingsClient = read('src/components/SettingsClient.tsx');
+  assert.ok(
+    settingsClient.includes('grid-cols-1 gap-6 lg:grid-cols-2') && settingsClient.includes('card min-w-0'),
+    'SettingsClient cards must stay bounded inside a grid-cols-1 mobile track',
+  );
 });

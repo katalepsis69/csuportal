@@ -113,8 +113,8 @@ function LoginContent() {
       </header>
 
       {/* Left Column: Authentication Form */}
-      <section className="flex flex-1 flex-col items-center justify-start px-4 py-6 sm:px-8 md:col-span-6 md:pt-16 lg:col-span-5 lg:px-10 lg:pt-20">
-        <div className="w-full max-w-[440px] space-y-4">
+      <section className="flex min-w-0 flex-1 flex-col items-center justify-start px-4 py-6 sm:px-8 md:col-span-6 md:pt-16 lg:col-span-5 lg:px-10 lg:pt-20">
+        <div className="w-full min-w-0 max-w-[440px] space-y-4">
           <div className="hidden md:block">
             <PortalSwitcher portal={portal} onChange={handlePortalChange} />
           </div>

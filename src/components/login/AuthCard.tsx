@@ -509,7 +509,7 @@ export function AuthCard({
       : 'Sign in with your email for staff access.';
 
   return (
-    <div className="card w-full space-y-5 p-5 sm:p-6">
+    <div className="card w-full min-w-0 space-y-5 p-5 sm:p-6">
       {/* Heading */}
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-2">
@@ -532,7 +532,7 @@ export function AuthCard({
           className="flex items-start gap-2.5 rounded-lg border border-negative/40 bg-negative/10 px-3.5 py-2.5 text-sm text-negative"
         >
           <IconWarningCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{error}</span>
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{error}</span>
         </div>
       )}
 
@@ -542,7 +542,7 @@ export function AuthCard({
           className="flex items-start gap-2.5 rounded-lg border border-positive/40 bg-positive/10 px-3.5 py-2.5 text-sm text-positive"
         >
           <IconCheckCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{success}</span>
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{success}</span>
         </div>
       )}
 
@@ -792,7 +792,7 @@ export function AuthCard({
               required
             />
             {touched.otpCode && !isOtpValid && (
-              <p id="otp-code-error" className="mt-1.5 text-xs text-negative">
+              <p id="otp-code-error" className="mt-1.5 text-xs text-negative [overflow-wrap:anywhere]">
                 Enter the 6-digit code sent to {verifiedEmail || 'your email'}.
               </p>
             )}

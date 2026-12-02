@@ -88,7 +88,7 @@ export default async function StudentPage({
 
   const overviewNode = (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             {(
               [
                 ['Pending', pending.length, 'Waiting for your feedback', 'bg-tint-gold text-gold-text border-tint-gold-border', IconHourglass, '/student?view=pending'],
@@ -206,7 +206,7 @@ export default async function StudentPage({
             </div>
           )}
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div className="space-y-4">
               <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
                 <div className="flex items-start justify-between gap-3">
@@ -234,7 +234,7 @@ export default async function StudentPage({
                   </span>
                 </div>
 
-                <dl className="grid gap-3 sm:grid-cols-2 rounded-xl border border-border bg-background/70 p-3.5 text-xs">
+                <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-xl border border-border bg-background/70 p-3.5 text-xs">
                   <div>
                     <dt className="text-muted-foreground font-medium">Opens</dt>
                     <dd className="mt-0.5 font-semibold text-foreground tabular-nums">

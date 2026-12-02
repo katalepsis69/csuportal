@@ -403,7 +403,7 @@ export default async function DeanPage({
 
       {!rosterOnly && (
         <>
-          <section className="grid gap-5 lg:grid-cols-2">
+          <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <div className="card">
               <div className="flex items-center justify-between mb-4">
                 <div>
