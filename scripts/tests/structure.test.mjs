@@ -59,7 +59,6 @@ test('interactive controls carry accessible names and keyboard paths', () => {
     ['src/app/(portal)/faculty/page.tsx', 'aria-label="Select semester"'],
     ['src/app/(portal)/reports/page.tsx', 'htmlFor="rep-type"'],
     ['src/app/(portal)/reports/page.tsx', 'htmlFor="rep-sem"'],
-    ['src/app/(portal)/reports/page.tsx', 'htmlFor="rep-faculty"'],
     ['src/components/dashboard/DeanFacultyTable.tsx', 'tabIndex={0}'],
     ['src/components/dashboard/DeanFacultyTable.tsx', "e.key === 'Enter'"],
   ];

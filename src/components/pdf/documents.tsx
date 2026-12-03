@@ -111,7 +111,7 @@ export function buildDocument(type: string, data: any): any {
       const p = overview.participation ?? {};
       const pct = p.enrolled ? Math.round((p.submitted / p.enrolled) * 100) : 0;
       return (
-        <Shell title="Department Overview" subtitle={label}>
+        <Shell title="Department Summary" subtitle={label}>
           <Text style={styles.section}>
             Participation: {p.submitted ?? 0}/{p.enrolled ?? 0} students ({pct}%) · {p.total_evals ?? 0}{' '}
             evaluations

@@ -98,11 +98,11 @@ test('the evaluation form loads through the batched RPC', () => {
 });
 
 test('recharts stays off the dashboard critical path', () => {
-  for (const file of ['src/app/(portal)/dean/page.tsx', 'src/app/(portal)/faculty/page.tsx']) {
+  for (const file of ['src/app/(portal)/dean/page.tsx', 'src/app/(portal)/faculty/page.tsx', 'src/app/(portal)/reports/page.tsx']) {
     assert.ok(read(file).includes('@/components/Charts.client'), `${file} must lazy-load charts`);
   }
   const lazy = read('src/components/Charts.client.tsx');
-  assert.equal((lazy.match(/ssr:\s*false/g) ?? []).length, 2, 'both charts defer past hydration');
+  assert.equal((lazy.match(/ssr:\s*false/g) ?? []).length, 3, 'all 3 charts defer past hydration');
   assert.ok(/h-\[\d+px\]/.test(lazy), 'a deferred chart must reserve its height or it shifts layout');
 });
 

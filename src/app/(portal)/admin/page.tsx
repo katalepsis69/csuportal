@@ -24,8 +24,8 @@ import {
   AddQuestionForm,
   AdminProgramsTable,
   AdminQuestionsTable,
-  AdminSectionsTable,
-  AdminSubjectsTable,
+  AdminSectionsPanel,
+  AdminSubjectsPanel,
 } from '@/components/dashboard/AdminCatalogTables';
 import { AdminCsvImportCard } from '@/components/dashboard/AdminCsvImportCard';
 import { AdminEnrollPanel, type EnrollmentListRow } from '@/components/dashboard/AdminEnrollPanel';
@@ -468,26 +468,6 @@ export default async function AdminPage({
         {/* Tab 4: Sets */}
         {tab === 'sections' && (
           <div className="space-y-4">
-            <div className="card overflow-x-auto">
-              <h2 className="mb-3 text-sm font-semibold">Sets</h2>
-              <table className="table">
-                <thead>
-                  <tr className="border-b border-subtle">
-                    <th className="th">Program</th>
-                    <th className="th">Year</th>
-                    <th className="th">Set</th>
-                    <th className="th">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {secs.length === 0 ? (
-                    <tr><td className="td text-muted-foreground" colSpan={4}>No sets yet — add one below.</td></tr>
-                  ) : (
-                    <AdminSectionsTable sections={secs} programs={programs ?? []} />
-                  )}
-                </tbody>
-              </table>
-            </div>
             <div className="card">
               <h2 className="mb-3 text-sm font-semibold">Add set</h2>
               {(programs ?? []).length === 0 ? (
@@ -535,33 +515,32 @@ export default async function AdminPage({
                 </AdminForm>
               )}
             </div>
+            {secs.length === 0 ? (
+              <div className="card overflow-x-auto">
+                <h2 className="mb-3 text-sm font-semibold">Sets</h2>
+                <table className="table">
+                  <thead>
+                    <tr className="border-b border-subtle">
+                      <th className="th">Program</th>
+                      <th className="th">Year</th>
+                      <th className="th">Set</th>
+                      <th className="th">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td className="td text-muted-foreground" colSpan={4}>No sets yet — add one above.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <AdminSectionsPanel sections={secs} programs={programs ?? []} />
+            )}
           </div>
         )}
 
         {/* Tab 5: Subjects */}
         {tab === 'subjects' && (
           <div className="space-y-4">
-            <div className="card overflow-x-auto">
-              <h2 className="mb-3 text-sm font-semibold">Subjects</h2>
-              <table className="table">
-                <thead>
-                  <tr className="border-b border-subtle">
-                    <th className="th">Code</th>
-                    <th className="th">Program</th>
-                    <th className="th">Year</th>
-                    <th className="th">Name</th>
-                    <th className="th">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {subjectsList.length === 0 ? (
-                    <tr><td className="td text-muted-foreground" colSpan={5}>No subjects yet — add one below.</td></tr>
-                  ) : (
-                    <AdminSubjectsTable subjects={subjectsList} programs={programs ?? []} />
-                  )}
-                </tbody>
-              </table>
-            </div>
             <div className="card">
               <h2 className="mb-3 text-sm font-semibold">Add subject</h2>
               <AdminForm action={createSubject} className="flex flex-wrap items-end gap-3">
@@ -607,51 +586,33 @@ export default async function AdminPage({
                 </AdminSubmitButton>
               </AdminForm>
             </div>
+            {subjectsList.length === 0 ? (
+              <div className="card overflow-x-auto">
+                <h2 className="mb-3 text-sm font-semibold">Subjects</h2>
+                <table className="table">
+                  <thead>
+                    <tr className="border-b border-subtle">
+                      <th className="th">Code</th>
+                      <th className="th">Program</th>
+                      <th className="th">Year</th>
+                      <th className="th">Name</th>
+                      <th className="th">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td className="td text-muted-foreground" colSpan={5}>No subjects yet — add one above.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <AdminSubjectsPanel subjects={subjectsList} programs={programs ?? []} />
+            )}
           </div>
         )}
 
         {/* Tab 6: Assignments */}
         {tab === 'assignments' && (
           <div className="space-y-4">
-            {assigns.length === 0 ? (
-              <div className="card overflow-x-auto">
-                <table className="table">
-                  <thead>
-                    <tr className="border-b border-subtle">
-                      <th className="th">Semester</th>
-                      <th className="th">Set</th>
-                      <th className="th">Subject</th>
-                      <th className="th">Faculty</th>
-                      <th className="th">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr><td className="td text-muted-foreground" colSpan={5}>No class assignments yet — assign one below.</td></tr>
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <AdminAssignmentsTable
-                assignments={assigns}
-                semesters={sems.map((s) => ({
-                  id: s.id,
-                  academic_year: s.academic_year,
-                  term: s.term,
-                  is_current: s.is_current,
-                }))}
-                sections={secs}
-                subjects={subjectsList}
-                faculty={faculty.map((f) => {
-                  const prog = Array.isArray(f.program) ? f.program[0] : f.program;
-                  return {
-                    id: f.id,
-                    full_name: f.full_name,
-                    program_id: f.program_id ?? null,
-                    program_code: prog?.code ?? null,
-                  };
-                })}
-              />
-            )}
             <div className="card">
               <h2 className="mb-3 text-sm font-semibold">Assign faculty to subject</h2>
               {sems.length === 0 || secs.length === 0 || subjectsList.length === 0 || faculty.length === 0 ? (
@@ -684,6 +645,46 @@ export default async function AdminPage({
                 />
               )}
             </div>
+            {assigns.length === 0 ? (
+              <div className="card overflow-x-auto">
+                <table className="table">
+                  <thead>
+                    <tr className="border-b border-subtle">
+                      <th className="th">Semester</th>
+                      <th className="th">Set</th>
+                      <th className="th">Subject</th>
+                      <th className="th">Faculty</th>
+                      <th className="th">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td className="td text-muted-foreground" colSpan={5}>No class assignments yet — assign one above.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <AdminAssignmentsTable
+                assignments={assigns}
+                semesters={sems.map((s) => ({
+                  id: s.id,
+                  academic_year: s.academic_year,
+                  term: s.term,
+                  is_current: s.is_current,
+                }))}
+                currentSemesterId={currentSem?.id ?? null}
+                sections={secs}
+                subjects={subjectsList}
+                faculty={faculty.map((f) => {
+                  const prog = Array.isArray(f.program) ? f.program[0] : f.program;
+                  return {
+                    id: f.id,
+                    full_name: f.full_name,
+                    program_id: f.program_id ?? null,
+                    program_code: prog?.code ?? null,
+                  };
+                })}
+              />
+            )}
             <AdminCsvImportCard
               title="Bulk import assignments (CSV)"
               description="Columns: section, subject_code, faculty (name or email), and optional semester (defaults to current semester)."

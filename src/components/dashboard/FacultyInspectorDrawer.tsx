@@ -107,7 +107,7 @@ export function FacultyInspectorDrawer({
         aria-hidden="true"
       />
 
-      <aside className="w-full sm:w-[440px] fixed top-0 right-0 bottom-0 z-50 bg-card border-l border-border flex flex-col drawer-shadow overflow-y-auto pointer-events-auto animate-[slide-in-right_220ms_cubic-bezier(0.16,1,0.3,1)]">
+      <aside className="w-full sm:w-[460px] fixed top-0 right-0 bottom-0 z-50 bg-card border-l border-border flex flex-col drawer-shadow overflow-y-auto pointer-events-auto animate-[slide-in-right_220ms_cubic-bezier(0.16,1,0.3,1)]">
         <div className="p-6 border-b border-border shrink-0">
           <div className="flex items-center justify-between mb-4">
             <span className="px-2 py-0.5 rounded text-[10px] uppercase font-semibold bg-primary/10 text-primary border border-primary/30">
@@ -116,7 +116,7 @@ export function FacultyInspectorDrawer({
             <button
               type="button"
               onClick={onClose}
-              className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+              className="min-h-11 min-w-11 -mr-2 -mt-2 inline-flex items-center justify-center rounded-xl hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
               title="Close panel"
               aria-label="Close dossier"
             >
@@ -163,7 +163,7 @@ export function FacultyInspectorDrawer({
           {detail && (
             <>
               <div className="p-4 rounded-xl bg-muted/50 border border-border">
-                <h4 className="text-xs uppercase tracking-wider text-muted-foreground font-semibold mb-3">
+                <h4 className="text-xs uppercase tracking-wider text-zinc-600 font-semibold mb-3">
                   Criteria breakdown
                 </h4>
                 <div className="space-y-3">
@@ -172,7 +172,7 @@ export function FacultyInspectorDrawer({
                     return (
                       <div key={`${c.category}-${c.text}`}>
                         <div className="flex justify-between text-xs mb-1 gap-2">
-                          <span className="text-muted-foreground">{c.category}</span>
+                          <span className="text-zinc-600">{c.category}</span>
                           <span className="font-bold text-foreground tabular-nums shrink-0">
                             {score != null ? score.toFixed(2) : '—'}
                           </span>
@@ -188,13 +188,13 @@ export function FacultyInspectorDrawer({
                     );
                   })}
                   {criteria.length === 0 && (
-                    <p className="text-xs text-muted-foreground">No ratings recorded yet.</p>
+                    <p className="text-xs text-zinc-600">No ratings recorded yet.</p>
                   )}
                 </div>
               </div>
 
               <div className="p-4 rounded-xl bg-muted/50 border border-border">
-                <h4 className="text-xs uppercase tracking-wider text-muted-foreground font-semibold mb-3">
+                <h4 className="text-xs uppercase tracking-wider text-zinc-600 font-semibold mb-3">
                   Comment sentiment
                 </h4>
                 <div className="grid grid-cols-3 gap-2 text-center">

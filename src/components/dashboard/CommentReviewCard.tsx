@@ -41,9 +41,9 @@ const BOX_LABEL_TEXT: Record<SentimentLabel, string> = {
 };
 
 function badgeClass(label: SentimentLabel | null | undefined) {
-  if (label === 'positive') return 'bg-positive/10 text-positive border-positive/25';
-  if (label === 'negative') return 'bg-negative/10 text-negative border-negative/25';
-  return 'bg-muted text-muted-foreground border-border';
+  if (label === 'positive') return 'bg-tint-sage text-positive border-tint-sage-border';
+  if (label === 'negative') return 'bg-red-50 text-red-700 border-red-200';
+  return 'bg-muted text-foreground border-border';
 }
 
 function toneTextClass(tone: SentimentLabel) {
@@ -419,7 +419,7 @@ export function CommentReviewCard({
       )}
 
       {/* Comment body: clickable words highlight by staged or saved polarity */}
-      <p className="text-sm text-foreground leading-relaxed">
+      <p className="text-sm text-foreground leading-7">
         {mode === 'dean' && dictionary && dictionary.languages.length > 0
           ? segments.map((seg, idx) => {
               if (!seg.isWord) return <React.Fragment key={idx}>{seg.text}</React.Fragment>;
@@ -428,14 +428,19 @@ export function CommentReviewCard({
               const polarity = staged?.polarity ?? known?.polarity ?? null;
               const isFocused = staged != null && staged.key === activeItem?.key;
 
-              const polarityClasses =
-                polarity === 'positive'
-                  ? 'decoration-positive underline underline-offset-4 bg-positive/10 text-positive'
+              const polarityClasses = staged
+                ? polarity === 'positive'
+                  ? 'border border-tint-sage-border bg-tint-sage text-positive'
                   : polarity === 'negative'
-                    ? 'decoration-negative underline underline-offset-4 bg-negative/10 text-negative'
+                    ? 'border border-red-300 bg-red-50 text-red-700'
+                    : 'border border-border bg-muted text-foreground'
+                : polarity === 'positive'
+                  ? 'underline decoration-positive/60 decoration-1 underline-offset-2 bg-tint-sage text-positive'
+                  : polarity === 'negative'
+                    ? 'underline decoration-red-400 decoration-1 underline-offset-2 bg-red-50 text-red-700'
                     : polarity === 'neutral'
-                      ? 'decoration-zinc-500 underline underline-offset-4 bg-muted text-foreground'
-                      : 'hover:underline hover:decoration-primary/50 underline-offset-4 hover:bg-muted';
+                      ? 'underline decoration-zinc-400 decoration-1 underline-offset-2 bg-muted text-foreground'
+                      : 'hover:underline hover:decoration-primary/50 underline-offset-2 hover:bg-muted';
 
               return (
                 <button
@@ -449,8 +454,8 @@ export function CommentReviewCard({
                         ? `${known.languageName} · ${BOX_LABEL_TEXT[known.polarity]} (click to update)`
                         : 'Click word to queue · Shift+click another word to join phrase'
                   }
-                  className={`inline rounded px-1 transition-colors cursor-pointer ${polarityClasses} ${
-                    isFocused ? 'ring-2 ring-primary/50 font-semibold' : staged ? 'font-medium' : ''
+                  className={`inline rounded-md px-1 py-0.5 transition-colors cursor-pointer ${polarityClasses} ${
+                    isFocused ? 'ring-2 ring-primary ring-offset-1 font-semibold' : staged ? 'font-medium' : ''
                   }`}
                 >
                   {seg.text}
@@ -464,9 +469,9 @@ export function CommentReviewCard({
       {mode === 'dean' && activeItem && dictionary && (
         <form
           onSubmit={handleSaveBatch}
-          className="rounded-xl border border-border bg-muted/50 p-3 space-y-3"
+          className="@container rounded-xl border border-border bg-muted/50 p-3.5 space-y-3"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col gap-2 @md:flex-row @md:items-center @md:justify-between">
             <span className="text-xs font-semibold text-foreground">
               Add word or phrase to sentiment dictionary ({stagedItems.length} queued)
             </span>
@@ -475,16 +480,19 @@ export function CommentReviewCard({
                 <button
                   type="button"
                   onClick={joinStagedItems}
-                  className="rounded-lg border border-primary/40 bg-tint-maroon px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-primary/10"
+                  title={`Join into "${joinedStagedPreview}"`}
+                  className="inline-flex min-h-11 sm:min-h-9 max-w-full items-center rounded-lg border border-primary/40 bg-tint-maroon px-2.5 text-[11px] font-semibold text-primary hover:bg-primary/10 transition-colors"
                 >
-                  Join {stagedItems.length} into &ldquo;{joinedStagedPreview}&rdquo;
+                  <span className="truncate">
+                    Join {stagedItems.length} into &ldquo;{joinedStagedPreview}&rdquo;
+                  </span>
                 </button>
               )}
               {wordIndexes.indexOf(activeItem.segIdx) > 0 && (
                 <button
                   type="button"
                   onClick={() => extendPhrase('prev')}
-                  className="rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-muted"
+                  className="inline-flex min-h-11 sm:min-h-9 items-center rounded-lg border border-border bg-card px-2.5 text-[11px] font-medium text-foreground hover:bg-muted transition-colors"
                 >
                   + Prev word
                 </button>
@@ -496,7 +504,7 @@ export function CommentReviewCard({
                 <button
                   type="button"
                   onClick={() => extendPhrase('next')}
-                  className="rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-muted"
+                  className="inline-flex min-h-11 sm:min-h-9 items-center rounded-lg border border-border bg-card px-2.5 text-[11px] font-medium text-foreground hover:bg-muted transition-colors"
                 >
                   + Next word
                 </button>
@@ -507,7 +515,7 @@ export function CommentReviewCard({
                   setStagedItems([]);
                   setActiveKey(null);
                 }}
-                className="text-[11px] font-medium text-muted-foreground hover:text-foreground px-1"
+                className="inline-flex min-h-11 sm:min-h-9 items-center rounded-lg border border-border bg-card px-2.5 text-[11px] font-medium text-zinc-600 hover:bg-muted hover:text-foreground transition-colors"
               >
                 Clear all
               </button>
@@ -520,21 +528,21 @@ export function CommentReviewCard({
               const isFocused = item.key === activeItem.key;
               const pillTone =
                 item.polarity === 'positive'
-                  ? 'bg-positive/10 text-positive border-positive/30'
+                  ? 'bg-tint-sage text-positive border-tint-sage-border'
                   : item.polarity === 'negative'
-                    ? 'bg-negative/10 text-negative border-negative/30'
+                    ? 'bg-red-50 text-red-700 border-red-200'
                     : 'bg-card text-foreground border-border';
               return (
                 <span
                   key={item.key}
-                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium ${pillTone} ${
-                    isFocused ? 'ring-2 ring-primary/40' : ''
+                  className={`inline-flex max-w-full items-center gap-1 rounded-lg border pl-2.5 pr-1 py-1 text-xs font-medium ${pillTone} ${
+                    isFocused ? 'ring-2 ring-primary ring-offset-1' : ''
                   }`}
                 >
                   <button
                     type="button"
                     onClick={() => setActiveKey(item.key)}
-                    className="cursor-pointer hover:underline"
+                    className="min-w-0 truncate cursor-pointer text-left hover:underline"
                   >
                     {item.term} · {BOX_LABEL_TEXT[item.polarity]} ({langById.get(item.languageId) ?? ''})
                   </button>
@@ -542,7 +550,7 @@ export function CommentReviewCard({
                     type="button"
                     onClick={() => removeStagedItem(item.key)}
                     aria-label={`Remove ${item.term} from staged words`}
-                    className="ml-0.5 rounded px-1 opacity-75 hover:opacity-100 hover:bg-black/10"
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md opacity-80 hover:opacity-100 hover:bg-black/10 transition-colors"
                   >
                     ×
                   </button>
@@ -551,8 +559,8 @@ export function CommentReviewCard({
             })}
           </div>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <div>
+          <div className="grid grid-cols-1 gap-3 @md:grid-cols-2 items-end">
+            <div className="min-w-0">
               <label className="label" htmlFor={`word-input-${comment.id ?? 'row'}`}>
                 Selected word or phrase
               </label>
@@ -562,11 +570,11 @@ export function CommentReviewCard({
                 value={activeItem.term}
                 onChange={(e) => updateActiveItem({ term: e.target.value })}
                 required
-                className="input bg-card"
+                className="input min-w-0 bg-card"
                 placeholder="e.g. mapia"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="label" htmlFor={`lang-select-${comment.id ?? 'row'}`}>
                 Language section
               </label>
@@ -579,7 +587,7 @@ export function CommentReviewCard({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col gap-2.5 @md:flex-row @md:items-center @md:justify-between">
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Word polarity">
               {(['positive', 'neutral', 'negative'] as const).map((pol) => {
                 const active = activeItem.polarity === pol;
@@ -596,9 +604,9 @@ export function CommentReviewCard({
                             ? 'bg-negative text-white border-negative'
                             : 'bg-foreground text-white border-foreground'
                         : pol === 'positive'
-                          ? 'bg-card text-positive border-positive/30 hover:bg-positive/10'
+                          ? 'bg-card text-positive border-tint-sage-border hover:bg-tint-sage'
                           : pol === 'negative'
-                            ? 'bg-card text-negative border-negative/30 hover:bg-negative/10'
+                            ? 'bg-card text-red-700 border-red-200 hover:bg-red-50'
                             : 'bg-card text-foreground border-border hover:bg-muted'
                     }`}
                   >
@@ -607,7 +615,7 @@ export function CommentReviewCard({
                 );
               })}
             </div>
-            <button type="submit" disabled={isPending} className="btn min-h-11 inline-flex items-center justify-center gap-1.5">
+            <button type="submit" disabled={isPending} className="btn min-h-11 w-full @md:w-auto inline-flex items-center justify-center gap-1.5">
               <ButtonContent busy={isPending && pendingAction === 'save'} busyLabel="Saving…">
                 {stagedItems.length === 1
                   ? activeItem.spanCount > 1
@@ -617,9 +625,8 @@ export function CommentReviewCard({
               </ButtonContent>
             </button>
           </div>
-          <p className="text-[11px] text-muted-foreground">
-            Click words to queue · Shift+click or use Join to combine words into a phrase · {BOX_LABEL_TEXT[stickyPolarity]} ·{' '}
-            {langById.get(effectiveStickyLangId) ?? 'current language'}.
+          <p className="text-[11px] text-zinc-600">
+            Click words to queue · Shift+click or Join to combine words into a phrase.
           </p>
         </form>
       )}
@@ -638,9 +645,9 @@ export function CommentReviewCard({
                     : 'bg-foreground text-white border-foreground';
               const idleBtn =
                 pol === 'positive'
-                  ? 'bg-card text-positive border-positive/30 hover:bg-positive/10'
+                  ? 'bg-card text-positive border-tint-sage-border hover:bg-tint-sage'
                   : pol === 'negative'
-                    ? 'bg-card text-negative border-negative/30 hover:bg-negative/10'
+                    ? 'bg-card text-red-700 border-red-200 hover:bg-red-50'
                     : 'bg-card text-foreground border-border hover:bg-muted';
               return (
                 <button
@@ -661,7 +668,7 @@ export function CommentReviewCard({
           </div>
           {dictionary && dictionary.languages.length > 0 && !activeItem && (
             <span className="text-[11px] text-muted-foreground">
-              Click words above to tag multiple terms, then Save once
+              Click words above to tag terms for the dictionary
             </span>
           )}
         </div>
@@ -687,9 +694,9 @@ export function CommentReviewCard({
                   onClick={() => handleFacultySuggest(pol)}
                   className={`min-h-11 rounded-lg border px-3 text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 ${
                     pol === 'positive'
-                      ? 'bg-card text-positive border-positive/30 hover:bg-positive/10'
+                      ? 'bg-card text-positive border-tint-sage-border hover:bg-tint-sage'
                       : pol === 'negative'
-                        ? 'bg-card text-negative border-negative/30 hover:bg-negative/10'
+                        ? 'bg-card text-red-700 border-red-200 hover:bg-red-50'
                         : 'bg-card text-foreground border-border hover:bg-muted'
                   }`}
                 >

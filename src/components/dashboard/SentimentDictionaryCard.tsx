@@ -21,19 +21,19 @@ const BOXES: { polarity: SentimentLabel; title: string; dotClass: string; badgeC
     polarity: 'positive',
     title: 'Positive words',
     dotClass: 'bg-positive',
-    badgeClass: 'bg-positive/10 text-positive border-positive/25',
+    badgeClass: 'bg-tint-sage text-positive border-tint-sage-border',
   },
   {
     polarity: 'neutral',
     title: 'Neutral words',
     dotClass: 'bg-zinc-500',
-    badgeClass: 'bg-muted text-foreground border-border',
+    badgeClass: 'bg-card text-foreground border-border',
   },
   {
     polarity: 'negative',
     title: 'Negative words',
     dotClass: 'bg-negative',
-    badgeClass: 'bg-negative/10 text-negative border-negative/25',
+    badgeClass: 'bg-red-50 text-red-700 border-red-200',
   },
 ];
 
@@ -191,7 +191,7 @@ export function SentimentDictionaryCard({
               Organize words and phrases by language. New and unreviewed comments are scored using these active lists.
             </p>
           </div>
-          <form onSubmit={handleAddLanguage} className="flex flex-wrap items-center gap-2">
+          <form onSubmit={handleAddLanguage} className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
             <label htmlFor="new-sentiment-lang" className="sr-only">
               New language section
             </label>
@@ -200,10 +200,10 @@ export function SentimentDictionaryCard({
               type="text"
               value={newLangName}
               onChange={(e) => setNewLangName(e.target.value)}
-              placeholder="Add language (e.g. Maguindanaon)"
-              className="input min-h-11 w-60"
+              placeholder="e.g. Maguindanaon"
+              className="input min-h-11 min-w-0 w-full sm:w-52"
             />
-            <button type="submit" disabled={isPending} className="btn min-h-11 inline-flex items-center justify-center gap-1.5">
+            <button type="submit" disabled={isPending} className="btn-outline min-h-11 shrink-0 font-semibold">
               <ButtonContent busy={isPending && pendingAction === 'lang'} busyLabel="Adding…">+ Add language</ButtonContent>
             </button>
           </form>
@@ -294,31 +294,31 @@ export function SentimentDictionaryCard({
                       onChange={(e) =>
                         setDraftTerm((prev) => ({ ...prev, [box.polarity]: e.target.value }))
                       }
-                      placeholder="+ Word or phrase..."
-                      className="input min-h-11 flex-1 bg-card"
+                      placeholder="Word or phrase…"
+                      className="input min-h-11 min-w-0 flex-1 bg-card"
                     />
                     <button
                       type="submit"
                       disabled={isPending}
-                      className="min-h-11 rounded-xl border border-border bg-card px-3 text-xs font-semibold text-foreground hover:bg-muted transition-colors inline-flex items-center justify-center gap-1.5"
+                      className="min-h-11 shrink-0 rounded-xl border border-border bg-card px-3 text-xs font-semibold text-foreground hover:bg-muted transition-colors inline-flex items-center justify-center gap-1.5"
                     >
                       <ButtonContent busy={isPending && pendingAction === `add:${box.polarity}`} busyLabel="Adding…">Add</ButtonContent>
                     </button>
                   </form>
 
-                  <div className="max-h-72 overflow-y-auto pr-1 flex flex-wrap gap-1.5 content-start">
+                  <div className="max-h-72 overflow-y-auto pr-2 flex flex-wrap gap-1.5 content-start">
                     {boxTerms.map((t) => (
                       <span
                         key={t.id}
-                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${box.badgeClass}`}
+                        className={`inline-flex max-w-full items-center gap-1 rounded-lg border pl-2.5 pr-1 py-1 text-xs font-medium ${box.badgeClass}`}
                       >
-                        <span>{t.term}</span>
+                        <span className="truncate">{t.term}</span>
                         <button
                           type="button"
                           onClick={() => handleRemoveTerm(t)}
                           disabled={isPending}
                           aria-label={`Remove ${t.term} from ${activeLang.name} ${box.polarity}`}
-                          className="ml-0.5 inline-flex items-center rounded px-1 text-xs opacity-75 hover:opacity-100 hover:bg-black/10"
+                          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs opacity-80 hover:opacity-100 hover:bg-black/10 transition-colors"
                         >
                           {isPending && pendingAction === `del:${t.id}` ? (
                             <SpinnerIcon className="h-3 w-3" />
@@ -329,7 +329,7 @@ export function SentimentDictionaryCard({
                       </span>
                     ))}
                     {boxTerms.length === 0 && (
-                      <p className="text-xs text-muted-foreground py-3">
+                      <p className="text-xs text-zinc-600 py-3">
                         {wordFilter.trim()
                           ? 'No matching words in this box.'
                           : `No ${box.polarity} terms in ${activeLang.name} yet.`}
@@ -356,7 +356,7 @@ export function SentimentDictionaryCard({
               Confirm or correct each comment label, or click any unfamiliar word inside a comment to add it above.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-muted/60 p-1">
             {(
               [
                 ['all', `All (${queueComments.length})`],
@@ -368,10 +368,10 @@ export function SentimentDictionaryCard({
                 key={key}
                 type="button"
                 onClick={() => setQueueFilter(key)}
-                className={`min-h-11 rounded-xl px-3 text-xs font-semibold border transition-colors ${
+                className={`min-h-11 sm:min-h-9 rounded-lg px-3 text-xs font-semibold border transition-colors ${
                   queueFilter === key
-                    ? 'bg-primary text-primary-foreground border-primary'
-                    : 'bg-card text-foreground border-border hover:bg-muted'
+                    ? 'bg-card text-foreground border-border shadow-xs'
+                    : 'bg-transparent text-zinc-600 border-transparent hover:text-foreground hover:bg-card/60'
                 }`}
               >
                 {label}

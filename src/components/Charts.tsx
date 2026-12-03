@@ -5,6 +5,8 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Line,
+  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -161,6 +163,83 @@ export function AvgBar({
         />
         <Bar dataKey="value" fill="var(--primary)" radius={[8, 8, 2, 2]} maxBarSize={48} />
       </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
+export function TrendChart({
+  data,
+  height = 220,
+}: {
+  data: { label: string; avg: number | null; evals: number; positive?: number; negative?: number }[];
+  height?: number;
+}) {
+  const rows = data
+    .filter((d) => d.avg != null)
+    .map((d) => ({ ...d, avg: d.avg as number }));
+
+  if (rows.length === 0) {
+    return (
+      <div className="py-8 text-center text-xs text-muted-foreground">
+        No semester ratings recorded yet
+      </div>
+    );
+  }
+
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <LineChart data={rows} margin={{ left: -24, right: 16, top: 12, bottom: 8 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke="var(--subtle)" vertical={false} />
+        <XAxis
+          dataKey="label"
+          tick={{ fontSize: 11, fill: 'var(--text-muted)' }}
+          axisLine={false}
+          tickLine={false}
+          interval={0}
+          height={32}
+        />
+        <YAxis
+          domain={[0, 5]}
+          tick={{ fontSize: 10, fill: 'var(--text-muted)' }}
+          axisLine={false}
+          tickLine={false}
+          ticks={[1, 2, 3, 4, 5]}
+        />
+        <Tooltip
+          content={({ active, payload }) => {
+            if (!active || !payload?.length) return null;
+            const row = payload[0].payload as {
+              label: string;
+              avg: number;
+              evals: number;
+              positive?: number;
+              negative?: number;
+            };
+            return (
+              <div className="rounded-xl border border-border bg-card p-3 shadow-xs text-xs space-y-1">
+                <div className="font-semibold text-foreground">{row.label}</div>
+                <div className="text-primary font-bold text-sm tabular-nums">
+                  {row.avg.toFixed(2)} <span className="text-[10px] font-normal text-muted-foreground">/ 5.00</span>
+                </div>
+                <div className="text-muted-foreground tabular-nums">
+                  {row.evals} {row.evals === 1 ? 'eval' : 'evals'}
+                  {row.positive !== undefined && row.negative !== undefined
+                    ? ` · ${row.positive}+ / ${row.negative}−`
+                    : ''}
+                </div>
+              </div>
+            );
+          }}
+        />
+        <Line
+          type="monotone"
+          dataKey="avg"
+          stroke="var(--primary)"
+          strokeWidth={2.5}
+          dot={{ r: 4, fill: 'var(--primary)', strokeWidth: 0 }}
+          activeDot={{ r: 6, fill: 'var(--primary)' }}
+        />
+      </LineChart>
     </ResponsiveContainer>
   );
 }

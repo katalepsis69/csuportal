@@ -369,9 +369,9 @@ export function AdminEnrollPanel({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="max-h-[460px] overflow-auto">
           <table className="table">
-            <thead>
+            <thead className="sticky top-0 z-10 bg-card">
               <tr className="border-b border-subtle">
                 <th className="th">Student</th>
                 <th className="th">Semester</th>

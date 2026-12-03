@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useActionState, useEffect, useState } from 'react';
+import React, { useActionState, useEffect, useMemo, useState } from 'react';
 import { AdminDeleteButton, AdminForm, AdminSubmitButton } from '@/components/AdminForm';
 import { ButtonContent } from '@/components/LoadingSkeletons';
 import { SoftSelect } from '@/components/SoftSelect';
+import { IconSearchLine } from '@/components/dashboard/StaffScaffold';
 import {
   createQuestion,
   toggleQuestion,
@@ -218,6 +219,84 @@ export function AdminSectionsTable({ sections, programs }: { sections: SectionRo
   );
 }
 
+export function AdminSectionsPanel({ sections, programs }: { sections: SectionRow[]; programs: ProgramRow[] }) {
+  const [programId, setProgramId] = useState('');
+  const [yearLevel, setYearLevel] = useState('');
+
+  const filtered = useMemo(() => {
+    return sections.filter((s) => {
+      if (programId && s.program_id !== programId) return false;
+      if (yearLevel && String(s.year_level) !== yearLevel) return false;
+      return true;
+    });
+  }, [sections, programId, yearLevel]);
+
+  return (
+    <div className="card space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">
+            Sets ({filtered.length}
+            {filtered.length !== sections.length ? ` of ${sections.length}` : ''})
+          </h2>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Filter by degree program or year level to manage sets quickly.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <SoftSelect
+            aria-label="Filter sets by program"
+            value={programId}
+            onValueChange={setProgramId}
+            options={[
+              { value: '', label: 'All programs' },
+              ...programs.map((p) => ({ value: p.id, label: p.code })),
+            ]}
+            className="w-36"
+          />
+          <SoftSelect
+            aria-label="Filter sets by year level"
+            value={yearLevel}
+            onValueChange={setYearLevel}
+            options={[
+              { value: '', label: 'All years' },
+              { value: '1', label: '1st Year' },
+              { value: '2', label: '2nd Year' },
+              { value: '3', label: '3rd Year' },
+              { value: '4', label: '4th Year' },
+            ]}
+            className="w-32"
+          />
+        </div>
+      </div>
+
+      <div className="max-h-[460px] overflow-auto">
+        <table className="table">
+          <thead className="sticky top-0 z-10 bg-card">
+            <tr className="border-b border-subtle">
+              <th className="th">Program</th>
+              <th className="th">Year</th>
+              <th className="th">Set</th>
+              <th className="th">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.length === 0 ? (
+              <tr>
+                <td className="td text-muted-foreground" colSpan={4}>
+                  No sets match the current filter.
+                </td>
+              </tr>
+            ) : (
+              <AdminSectionsTable sections={filtered} programs={programs} />
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function SubjectEditRow({ s, programs }: { s: SubjectRow; programs: ProgramRow[] }) {
   const { editing, setEditing, state, formAction, pending } = useInlineEdit(updateSubject);
   if (!editing) {
@@ -286,6 +365,101 @@ export function AdminSubjectsTable({ subjects, programs }: { subjects: SubjectRo
   );
 }
 
+export function AdminSubjectsPanel({ subjects, programs }: { subjects: SubjectRow[]; programs: ProgramRow[] }) {
+  const [query, setQuery] = useState('');
+  const [programId, setProgramId] = useState('');
+  const [yearLevel, setYearLevel] = useState('');
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return subjects.filter((s) => {
+      if (programId === '__shared__' && s.program_id != null) return false;
+      if (programId && programId !== '__shared__' && s.program_id !== programId) return false;
+      if (yearLevel && String(s.year_level ?? '') !== yearLevel) return false;
+      if (!q) return true;
+      return `${s.code} ${s.name} ${s.program?.code ?? ''}`.toLowerCase().includes(q);
+    });
+  }, [subjects, query, programId, yearLevel]);
+
+  return (
+    <div className="card space-y-4">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">
+            Subjects ({filtered.length}
+            {filtered.length !== subjects.length ? ` of ${subjects.length}` : ''})
+          </h2>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Search by code or title, or filter by program and year level.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 sm:flex-none">
+            <IconSearchLine className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="search"
+              aria-label="Search subjects"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search code or title…"
+              className="input min-h-11 w-full sm:w-52 pl-8 text-xs"
+            />
+          </div>
+          <SoftSelect
+            aria-label="Filter subjects by program"
+            value={programId}
+            onValueChange={setProgramId}
+            options={[
+              { value: '', label: 'All programs' },
+              { value: '__shared__', label: 'Shared / Any' },
+              ...programs.map((p) => ({ value: p.id, label: p.code })),
+            ]}
+            className="w-36"
+          />
+          <SoftSelect
+            aria-label="Filter subjects by year level"
+            value={yearLevel}
+            onValueChange={setYearLevel}
+            options={[
+              { value: '', label: 'All years' },
+              { value: '1', label: '1st Year' },
+              { value: '2', label: '2nd Year' },
+              { value: '3', label: '3rd Year' },
+              { value: '4', label: '4th Year' },
+            ]}
+            className="w-32"
+          />
+        </div>
+      </div>
+
+      <div className="max-h-[460px] overflow-auto">
+        <table className="table">
+          <thead className="sticky top-0 z-10 bg-card">
+            <tr className="border-b border-subtle">
+              <th className="th">Code</th>
+              <th className="th">Program</th>
+              <th className="th">Year</th>
+              <th className="th">Name</th>
+              <th className="th">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.length === 0 ? (
+              <tr>
+                <td className="td text-muted-foreground" colSpan={5}>
+                  No subjects match the current filter.
+                </td>
+              </tr>
+            ) : (
+              <AdminSubjectsTable subjects={filtered} programs={programs} />
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function QuestionEditRow({ q, categories }: { q: QuestionRow; categories: string[] }) {
   const { editing, setEditing, state, formAction, pending } = useInlineEdit(updateQuestion);
   if (!editing) {
@@ -293,7 +467,7 @@ function QuestionEditRow({ q, categories }: { q: QuestionRow; categories: string
       <tr className="border-b border-subtle">
         <td className="td">{q.sort_order}</td>
         <td className="td">
-          <span className="rounded bg-panel2 px-1.5 py-0.5 text-xs text-cream-muted">{q.category}</span>
+          <span className="rounded-md border border-border bg-muted px-2 py-0.5 text-xs font-medium text-zinc-600">{q.category}</span>
         </td>
         <td className="td whitespace-normal">{q.text}</td>
         <td className="td">{q.active ? 'Yes' : 'No'}</td>

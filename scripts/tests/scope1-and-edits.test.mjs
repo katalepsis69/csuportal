@@ -224,3 +224,53 @@ test('UI regressions: phrase joining, enrollment filter sync, and 5s submitted b
   const studentPage = read('src/app/(portal)/student/page.tsx');
   assert.ok(studentPage.includes('<SubmittedBanner'), 'student/page.tsx must render SubmittedBanner');
 });
+
+test('sentiment review UI regressions: container-query form, min-w-0 inputs, and 44px drawer close', () => {
+  const reviewCard = read('src/components/dashboard/CommentReviewCard.tsx');
+  assert.ok(
+    reviewCard.includes('@container') && reviewCard.includes('@md:grid-cols-2'),
+    'CommentReviewCard staging form must use container queries so narrow drawers stack cleanly',
+  );
+
+  const dictCard = read('src/components/dashboard/SentimentDictionaryCard.tsx');
+  assert.ok(
+    dictCard.includes('min-w-0 flex-1') && !dictCard.includes('Add language (e.g. Maguindanaon)'),
+    'SentimentDictionaryCard inputs must shrink cleanly with min-w-0 and avoid truncated placeholders',
+  );
+
+  const drawer = read('src/components/dashboard/FacultyInspectorDrawer.tsx');
+  assert.ok(
+    drawer.includes('min-h-11 min-w-11'),
+    'FacultyInspectorDrawer close button must enforce the 44x44px touch target',
+  );
+});
+
+test('reports consolidation and admin catalog table filters/scroll bounds', () => {
+  const reports = read('src/app/(portal)/reports/page.tsx');
+  assert.ok(
+    reports.includes('Department Summary') &&
+      reports.includes('Subject Report') &&
+      reports.includes('Semester Trend') &&
+      reports.includes('TrendChart') &&
+      !reports.includes("key: 'faculty_detailed'") &&
+      !reports.includes("key: 'sentiment'"),
+    'Reports page must consolidate to 3 visual reports (Department Summary, Subject Report, Semester Trend)',
+  );
+
+  const catalog = read('src/components/dashboard/AdminCatalogTables.tsx');
+  assert.ok(
+    catalog.includes('AdminSectionsPanel') &&
+      catalog.includes('AdminSubjectsPanel') &&
+      catalog.includes('max-h-[460px]'),
+    'Sets and Subjects must render filter bars and bounded scroll containers',
+  );
+
+  const assignments = read('src/components/dashboard/AdminAssignmentsTable.tsx');
+  assert.ok(
+    assignments.includes('Current only') && assignments.includes('max-h-[460px]'),
+    'Assignments table must support semester scope filtering and bounded scroll',
+  );
+
+  const enroll = read('src/components/dashboard/AdminEnrollPanel.tsx');
+  assert.ok(enroll.includes('max-h-[460px]'), 'Enrollments table must cap vertical height');
+});

@@ -27,4 +27,13 @@ const SentimentPie = dynamic(() => import('@/components/Charts').then((m) => m.S
   ),
 });
 
-export { AvgBar, SentimentPie };
+const TrendChart = dynamic(() => import('@/components/Charts').then((m) => m.TrendChart), {
+  ssr: false,
+  loading: () => (
+    <div aria-hidden className="h-[220px] w-full">
+      <BarChartSkeleton />
+    </div>
+  ),
+});
+
+export { AvgBar, SentimentPie, TrendChart };

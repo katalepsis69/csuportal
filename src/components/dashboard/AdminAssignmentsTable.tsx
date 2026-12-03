@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useActionState, useEffect, useState } from 'react';
+import React, { useActionState, useEffect, useMemo, useState } from 'react';
 import { AdminDeleteButton, AdminForm, AdminSubmitButton } from '@/components/AdminForm';
 import { ButtonContent } from '@/components/LoadingSkeletons';
 import { SoftSelect } from '@/components/SoftSelect';
+import { IconSearchLine } from '@/components/dashboard/StaffScaffold';
 import { createAssignment, updateAssignment, type AdminActionResult } from '@/lib/actions/admin';
 
 export type AssignmentRowItem = {
@@ -388,51 +389,152 @@ export function AssignFacultyForm({
 export function AdminAssignmentsTable({
   assignments,
   semesters,
+  currentSemesterId = null,
   sections,
   subjects,
   faculty,
 }: {
   assignments: AssignmentRowItem[];
   semesters: SemesterOption[];
+  currentSemesterId?: string | null;
   sections: SectionOption[];
   subjects: SubjectOption[];
   faculty: FacultyOption[];
 }) {
+  const [query, setQuery] = useState('');
+  const [programCode, setProgramCode] = useState('');
+  const [scope, setScope] = useState<'all' | 'current' | 'not_current'>('all');
+
+  const programCodes = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          assignments
+            .map((a) => a.section?.program?.code ?? '')
+            .filter(Boolean),
+        ),
+      ).sort(),
+    [assignments],
+  );
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return assignments.filter((a) => {
+      const isCur = Boolean(currentSemesterId && a.semester_id === currentSemesterId);
+      if (scope === 'current' && !isCur) return false;
+      if (scope === 'not_current' && isCur) return false;
+      if (programCode && a.section?.program?.code !== programCode) return false;
+      if (!q) return true;
+      const code = getJoinCode(a.join_code) ?? '';
+      const hay = `${a.semester?.academic_year ?? ''} ${a.semester?.term ?? ''} ${formatSection(a.section)} ${a.subject?.code ?? ''} ${a.subject?.name ?? ''} ${a.faculty?.full_name ?? ''} ${code}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [assignments, currentSemesterId, scope, programCode, query]);
+
   return (
-    <div className="card overflow-x-auto">
-      <h2 className="mb-3 text-sm font-semibold">Class assignments</h2>
-      <table className="table">
-        <thead>
-          <tr className="border-b border-subtle">
-            <th className="th">Semester</th>
-            <th className="th">Set</th>
-            <th className="th">Subject</th>
-            <th className="th">Faculty</th>
-            <th className="th">Join code</th>
-            <th className="th">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {assignments.length === 0 ? (
-            <tr>
-              <td className="td text-muted-foreground" colSpan={6}>
-                No class assignments yet — assign one below.
-              </td>
-            </tr>
-          ) : (
-            assignments.map((a) => (
-              <AssignmentRow
-                key={a.id}
-                assignment={a}
-                semesters={semesters}
-                sections={sections}
-                subjects={subjects}
-                faculty={faculty}
-              />
-            ))
+    <div className="card space-y-4">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">
+            Class assignments ({filtered.length}
+            {filtered.length !== assignments.length ? ` of ${assignments.length}` : ''})
+          </h2>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Filter by semester status, program, or search by subject, faculty, set, or join code.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 sm:flex-none">
+            <IconSearchLine className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="search"
+              aria-label="Search class assignments"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search subject, faculty, code…"
+              className="input min-h-11 w-full sm:w-52 pl-8 text-xs"
+            />
+          </div>
+          {programCodes.length > 1 && (
+            <SoftSelect
+              aria-label="Filter assignments by program"
+              value={programCode}
+              onValueChange={setProgramCode}
+              options={[
+                { value: '', label: 'All programs' },
+                ...programCodes.map((c) => ({ value: c, label: c })),
+              ]}
+              className="w-36"
+            />
           )}
-        </tbody>
-      </table>
+          {currentSemesterId && (
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter assignments by semester status">
+              {(
+                [
+                  ['all', 'All semesters'],
+                  ['current', 'Current only'],
+                  ['not_current', 'Not current'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={scope === key}
+                  onClick={() => setScope(key)}
+                  className={`min-h-11 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                    scope === key
+                      ? 'bg-primary text-primary-foreground border-primary'
+                      : 'bg-card text-foreground border-border hover:bg-muted'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="max-h-[460px] overflow-auto">
+        <table className="table">
+          <thead className="sticky top-0 z-10 bg-card">
+            <tr className="border-b border-subtle">
+              <th className="th">Semester</th>
+              <th className="th">Set</th>
+              <th className="th">Subject</th>
+              <th className="th">Faculty</th>
+              <th className="th">Join code</th>
+              <th className="th">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {assignments.length === 0 ? (
+              <tr>
+                <td className="td text-muted-foreground" colSpan={6}>
+                  No class assignments yet — assign one above.
+                </td>
+              </tr>
+            ) : filtered.length === 0 ? (
+              <tr>
+                <td className="td text-muted-foreground" colSpan={6}>
+                  No class assignments match the current filter.
+                </td>
+              </tr>
+            ) : (
+              filtered.map((a) => (
+                <AssignmentRow
+                  key={a.id}
+                  assignment={a}
+                  semesters={semesters}
+                  sections={sections}
+                  subjects={subjects}
+                  faculty={faculty}
+                />
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
