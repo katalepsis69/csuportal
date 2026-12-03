@@ -6,7 +6,7 @@ import { IconSealCheck } from '@/components/icons';
 
 export const dynamic = 'force-dynamic';
 
-const UUID = /^[0-9a-f-]{36}$/i;
+const RECEIPT_KEY = /^(?:[0-9a-f-]{36}|[0-9a-f]{12,64})$/i;
 
 /**
  * Public receipt verification. All data access lives in loadReceiptRecord so
@@ -15,7 +15,7 @@ const UUID = /^[0-9a-f-]{36}$/i;
  */
 export default async function VerifyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!UUID.test(id)) notFound();
+  if (!RECEIPT_KEY.test(id)) notFound();
 
   // A paused/unreachable project must not turn a receipt link into a 500:
   // say the check could not run instead of implying the receipt is bad.

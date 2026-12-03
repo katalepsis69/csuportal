@@ -5,7 +5,9 @@ import { dropListCache } from '@/lib/cache';
 import { createClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/auth';
 import { parseCsv } from '@/lib/csv';
+import { formatNameLive } from '@/lib/format-name';
 import {
+  enrollSectionStudentsForSemester,
   enrollSectionStudentsInClass,
   enrollStudentInSectionClasses,
 } from '@/lib/program-assignments';
@@ -35,6 +37,11 @@ async function serviceClient() {
 
 function refresh() {
   revalidatePath('/admin');
+  revalidatePath('/student');
+  revalidatePath('/faculty');
+  revalidatePath('/dean');
+  revalidatePath('/dean/history');
+  revalidatePath('/reports');
   // Admin mutations are the only writers for the memoised semester list and
   // faculty picker, so the memo has to go with the rendered page.
   dropListCache();
@@ -60,8 +67,12 @@ async function run(
 
 // ── semesters / eval period ──────────────────────────────────
 
-function parseManilaDateTime(value: string): string | null {
+function parseManilaDateTime(value: string, endOfDay = false): string | null {
   if (!value) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const ms = Date.parse(`${value}T${endOfDay ? '23:59:59' : '00:00:00'}+08:00`);
+    return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+  }
   // datetime-local submits wall-clock time without offset; parse as Asia/Manila (UTC+8).
   const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : `${value}+08:00`;
   const ms = Date.parse(normalized);
@@ -70,17 +81,21 @@ function parseManilaDateTime(value: string): string | null {
 
 export async function createSemester(_prev: AdminActionResult, fd: FormDataLike) {
   const supabase = await adminClient();
-  const opensAt = parseManilaDateTime(str(fd, 'opens_at'));
-  const closesAt = parseManilaDateTime(str(fd, 'closes_at'));
-  return run(supabase, 'create_semester', { academic_year: str(fd, 'academic_year'), term: str(fd, 'term') }, () =>
-    supabase.from('semesters').insert({
+  const opensAt = parseManilaDateTime(str(fd, 'opens_at'), false);
+  const closesAt = parseManilaDateTime(str(fd, 'closes_at'), true);
+  return run(supabase, 'create_semester', { academic_year: str(fd, 'academic_year'), term: str(fd, 'term') }, async () => {
+    if (opensAt && closesAt && Date.parse(closesAt) <= Date.parse(opensAt)) {
+      return { error: { message: 'Closing date must be after opening date.' } };
+    }
+    return supabase.from('semesters').insert({
       academic_year: str(fd, 'academic_year'),
       term: str(fd, 'term') as '1st' | '2nd' | 'midyear',
       is_current: false,
       is_open: false,
       opens_at: opensAt,
       closes_at: closesAt,
-    }));
+    });
+  });
 }
 
 export async function setCurrentSemester(_prev: AdminActionResult, fd: FormDataLike) {
@@ -91,19 +106,21 @@ export async function setCurrentSemester(_prev: AdminActionResult, fd: FormDataL
     if (error) return { error };
     const res = data as { ok?: boolean; error?: string } | null;
     if (!res?.ok) return { error: { message: res?.error ?? 'Could not switch current semester.' } };
-    return { error: null };
+    const service = await serviceClient();
+    return enrollSectionStudentsForSemester(service ?? supabase, id);
   });
 }
 
 export async function togglePeriod(_prev: AdminActionResult, fd: FormDataLike) {
   const supabase = await adminClient();
   const id = str(fd, 'id');
-  const open = str(fd, 'open') === 'true';
+  const open = str(fd, 'open');
+  const override = open === 'auto' ? null : open === 'true' ? 'open' : 'closed';
   // manual override trumps the derived time window (see lib/types.ts)
-  return run(supabase, 'toggle_period', { id, open }, () =>
+  return run(supabase, 'toggle_period', { id, override }, () =>
     supabase
       .from('semesters')
-      .update({ manual_override: open ? 'open' : 'closed' })
+      .update({ manual_override: override })
       .eq('id', id));
 }
 
@@ -378,7 +395,7 @@ function parseLoadTargets(fd: FormDataLike): {
 
 export async function createStaffAccount(_prev: AdminActionResult, fd: FormDataLike) {
   const supabase = await adminClient();
-  const fullName = str(fd, 'full_name');
+  const fullName = formatNameLive(str(fd, 'full_name'), true);
   const email = str(fd, 'email').toLowerCase();
   const role = str(fd, 'role');
   const programId = str(fd, 'program_id') || null;
@@ -533,7 +550,7 @@ export async function updateUserAccount(_prev: AdminActionResult, fd: FormDataLi
   const currentAdmin = await requireRole('dean', 'admin');
   const supabase = await adminClient();
   const id = str(fd, 'id');
-  const fullName = str(fd, 'full_name');
+  const fullName = formatNameLive(str(fd, 'full_name'), true);
   const role = str(fd, 'role');
   const programIdRaw = str(fd, 'program_id') || null;
   const studentNoRaw = str(fd, 'student_no') || null;

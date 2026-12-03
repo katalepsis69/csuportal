@@ -20,6 +20,17 @@ import {
 
 const emptySubscribe = () => () => {};
 const RECEIPT_ID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const CONFIRM_CODE_RE = /\b[0-9a-f]{12,64}\b/i;
+
+function extractReceiptKey(raw: string): string | null {
+  const trimmed = raw.trim();
+  const uuidMatch = trimmed.match(RECEIPT_ID_RE);
+  if (uuidMatch) return uuidMatch[0];
+  const verifyPathMatch = trimmed.match(/\/verify\/([0-9a-f]{12,64})/i);
+  if (verifyPathMatch) return verifyPathMatch[1];
+  const codeMatch = trimmed.match(CONFIRM_CODE_RE);
+  return codeMatch ? codeMatch[0] : null;
+}
 
 function useHydrated(): boolean {
   return useSyncExternalStore(
@@ -154,13 +165,13 @@ export function ReceiptLookupCard({ latestReceiptId }: { latestReceiptId: string
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const match = value.trim().match(RECEIPT_ID_RE);
-    if (!match) {
-      setError('Enter the receipt number or link from your completed evaluation.');
+    const key = extractReceiptKey(value);
+    if (!key) {
+      setError('Enter the confirmation code, receipt number, or verification link.');
       return;
     }
     setError(null);
-    router.push(`/verify/${match[0]}`);
+    router.push(`/verify/${key}`);
   }
 
   return (
@@ -191,7 +202,7 @@ export function ReceiptLookupCard({ latestReceiptId }: { latestReceiptId: string
                 setValue(e.target.value);
                 if (error) setError(null);
               }}
-              placeholder="Paste receipt number or link"
+              placeholder="Confirmation code, receipt ID, or link"
               aria-describedby={error ? 'receipt-lookup-error' : undefined}
               className="input min-h-11 flex-1"
             />
@@ -271,7 +282,7 @@ export function JoinClassByCodeCard() {
         <div>
           <h2 className="text-sm font-semibold text-foreground">Join a class with a code</h2>
           <p className="text-xs text-zinc-600 mt-0.5">
-            Missing a subject or enrolled in another section? Enter the class join code from your instructor.
+            Missing a subject or enrolled in another set? Enter the class join code from your instructor.
           </p>
         </div>
       </div>

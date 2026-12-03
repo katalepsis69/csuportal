@@ -42,6 +42,7 @@ export function StudentViewLink({
 
 type StudentPortalTabsProps = {
   initialView: StudentView;
+  semesterLabel?: string | null;
   semesterText: string;
   open: boolean;
   hasSemester: boolean;
@@ -53,6 +54,7 @@ type StudentPortalTabsProps = {
 
 function TabsFrame({
   activeView,
+  semesterLabel,
   semesterText,
   open,
   hasSemester,
@@ -95,7 +97,7 @@ function TabsFrame({
         >
           <span className="font-semibold">
             {hasSemester
-              ? 'The evaluation window is currently closed.'
+              ? `${semesterLabel ? `${semesterLabel} is currently in progress. ` : ''}The evaluation window is currently closed.`
               : 'No active semester is open for evaluations yet.'}
           </span>
           <span>

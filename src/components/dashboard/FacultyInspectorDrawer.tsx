@@ -4,8 +4,11 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { DeanFacultyRow } from './DeanFacultyTable';
 import PdfDownloadButton from '@/components/PdfDownloadButton';
+import { DrawerDossierSkeleton } from '@/components/LoadingSkeletons';
 import { IconX } from '@/components/icons';
+import { CommentReviewCard } from '@/components/dashboard/CommentReviewCard';
 import { getFacultyDetail, type FacultyDetail } from '@/lib/actions/dean';
+import type { SentimentDictionary, SentimentLabel } from '@/lib/types';
 
 function getInitials(name: string) {
   return (
@@ -26,6 +29,7 @@ export function FacultyInspectorDrawer({
   semesterLabel,
   academicYear = null,
   term = null,
+  dictionary = null,
   onClose,
 }: {
   faculty: DeanFacultyRow | null;
@@ -33,10 +37,12 @@ export function FacultyInspectorDrawer({
   semesterLabel: string;
   academicYear?: string | null;
   term?: string | null;
+  dictionary?: SentimentDictionary | null;
   onClose: () => void;
 }) {
   const [dossier, setDossier] = useState<{ key: string; detail: FacultyDetail } | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
+  const [labelOverrides, setLabelOverrides] = useState<Record<string, SentimentLabel>>({});
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -65,7 +71,9 @@ export function FacultyInspectorDrawer({
   const failed = failedKey === key;
 
   const criteria = detail?.perQuestion ?? [];
-  const comments = detail?.comments ?? [];
+  const comments = (detail?.comments ?? []).map((c) =>
+    c.id && labelOverrides[c.id] ? { ...c, label: labelOverrides[c.id] } : c,
+  );
   const counts = comments.reduce(
     (acc, c) => ({ ...acc, [c.label ?? 'neutral']: (acc[c.label ?? 'neutral'] ?? 0) + 1 }),
     {} as Record<string, number>,
@@ -127,7 +135,7 @@ export function FacultyInspectorDrawer({
                   {faculty.ratingLabel}
                 </span>
                 <span className="text-[11px] text-muted-foreground tabular-nums">
-                  {faculty.responsesReceived} responses · {faculty.sectionsCount} sections
+                  {faculty.responsesReceived} responses · {faculty.sectionsCount} sets
                 </span>
               </div>
             </div>
@@ -145,9 +153,7 @@ export function FacultyInspectorDrawer({
             <p className="text-xs text-negative">Could not load the dossier. Try again later.</p>
           )}
 
-          {!failed && !detail && semesterId && (
-            <p className="text-xs text-muted-foreground">Loading dossier…</p>
-          )}
+          {!failed && !detail && semesterId && <DrawerDossierSkeleton />}
 
           {detail && (
             <>
@@ -208,27 +214,15 @@ export function FacultyInspectorDrawer({
                 </h4>
                 <div className="space-y-3">
                   {comments.slice(0, 20).map((r, i) => (
-                    <div key={i} className="p-3.5 rounded-xl bg-card border border-border">
-                      <div className="flex items-center justify-between text-[10px] mb-2">
-                        <span
-                          className={`px-1.5 py-0.5 rounded font-semibold border uppercase ${
-                            r.label === 'positive'
-                              ? 'bg-positive/10 text-positive border-positive/20'
-                              : r.label === 'negative'
-                                ? 'bg-negative/10 text-negative border-negative/20'
-                                : 'bg-muted text-muted-foreground border-border'
-                          }`}
-                        >
-                          {r.label ?? 'neutral'}
-                        </span>
-                        <span className="text-muted-foreground">
-                          {r.at
-                            ? new Date(r.at).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila' })
-                            : ''}
-                        </span>
-                      </div>
-                      <p className="text-xs text-foreground leading-relaxed">{r.comment}</p>
-                    </div>
+                    <CommentReviewCard
+                      key={r.id ?? i}
+                      comment={r}
+                      mode="dean"
+                      dictionary={dictionary}
+                      onReviewed={(id, newLabel) =>
+                        setLabelOverrides((prev) => ({ ...prev, [id]: newLabel }))
+                      }
+                    />
                   ))}
                   {comments.length === 0 && (
                     <p className="text-xs text-muted-foreground">No comments recorded yet.</p>

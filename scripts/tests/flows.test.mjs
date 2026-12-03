@@ -120,6 +120,12 @@ test('full evaluation flow: draft, submit with hash, dedupe, persistence', async
       .single();
     assert.equal(evalRow?.payload_hash, payloadHash, 'hash must persist');
 
+    const receiptByCode = await r('/rpc/rpc_receipt_by_code', {
+      method: 'POST',
+      body: JSON.stringify({ p_code: payloadHash.slice(0, 16) }),
+    });
+    assert.equal(receiptByCode.body?.evaluation_id, submit.body.evaluation_id, '16-char confirmation code must resolve receipt');
+
     // comment persistence: identity-free table (no student column at all)
     const { data: commentRow } = await admin
       .from('evaluation_comments')

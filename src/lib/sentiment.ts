@@ -1,15 +1,12 @@
 /**
- * Sentiment via a ~200-word Tagalog/English lexicon - deterministic, zero
- * network cost, instant. Runs client-side (live tag while typing) AND
- * server-side (authoritative result at submit). Replaces the 136MB
- * transformers.js browser model.
- *
- * ponytail: lexicon, not a model. Upgrade path: hand-label 50-100 real
- * comments, measure accuracy; swap this module for a model only if it misses
- * the bar - the exported interface is the contract, callers never change.
+ * Sentiment via a multilingual lexicon - deterministic, zero network cost, instant.
+ * Supports built-in English + Tagalog fallback words when called offline (tests /
+ * client preview) AND accepts the live Dean-curated DB dictionary (`SentimentDictionary`)
+ * so every added, recategorized, or removed word/phrase applies immediately.
  */
+import type { SentimentDictionary, SentimentLabel, SentimentTerm } from '@/lib/types';
 
-export type SentimentResult = { label: 'positive' | 'neutral' | 'negative'; score: number };
+export type SentimentResult = { label: SentimentLabel; score: number };
 
 const POSITIVE = new Set(
   `magaling mahusay husay galing salamat mabuti maayos malinaw tapat masipag matiyaga
@@ -50,59 +47,107 @@ const NEGATORS = new Set(
 
 const WORD = /[a-z0-9][a-z0-9'-]*/g;
 
-// multi-word Tagalog/Taglish phrases the token scan would otherwise miss
-// (the accuracy harness surfaced these: "walang kwenta" scored as neutral)
-const PHRASES: [string, number][] = [
-  ['walang kwenta', -1],
-  ['walang silbi', -1],
-  ['walang pakialam', -1],
-  ['walang malasakit', -1],
-  ['hindi maayos', -1],
-  ['hindi malinaw', -1],
-  ['hindi magaling', -1],
-  ['hindi mabait', -1],
-  ['sobrang hirap', -1],
-  ['hindi nagtuturo', -1],
-  ['laging late', -1],
-  ['hindi maintindihan', -1],
-  ['sobrang bilis', -1],
-  ['mabilis magsalita', -1],
-  ['hindi nageexplain', -1],
-  ['walang turo', -1],
-  ['madaling maintindihan', 1],
-  ['sobrang bait', 1],
-  ['napakabait', 1],
-  ['magaling magturo', 1],
-  ['maayos magturo', 1],
-  ['very good', 1],
-  ['no comment', 0],
+// multi-word Tagalog/Taglish/English phrases the token scan would otherwise miss
+const PHRASES: [string, SentimentLabel][] = [
+  ['walang kwenta', 'negative'],
+  ['walang silbi', 'negative'],
+  ['walang pakialam', 'negative'],
+  ['walang malasakit', 'negative'],
+  ['hindi maayos', 'negative'],
+  ['hindi malinaw', 'negative'],
+  ['hindi magaling', 'negative'],
+  ['hindi mabait', 'negative'],
+  ['sobrang hirap', 'negative'],
+  ['hindi nagtuturo', 'negative'],
+  ['laging late', 'negative'],
+  ['hindi maintindihan', 'negative'],
+  ['sobrang bilis', 'negative'],
+  ['mabilis magsalita', 'negative'],
+  ['hindi nageexplain', 'negative'],
+  ['walang turo', 'negative'],
+  ['madaling maintindihan', 'positive'],
+  ['sobrang bait', 'positive'],
+  ['napakabait', 'positive'],
+  ['magaling magturo', 'positive'],
+  ['maayos magturo', 'positive'],
+  ['very good', 'positive'],
+  ['no comment', 'neutral'],
 ];
 
-export async function classifyComment(text: string): Promise<SentimentResult | null> {
+type LexiconBuckets = {
+  posWords: Set<string>;
+  neuWords: Set<string>;
+  negWords: Set<string>;
+  phrases: [string, SentimentLabel][];
+};
+
+function buildBuckets(dictionary?: SentimentDictionary | SentimentTerm[] | null): LexiconBuckets {
+  if (!dictionary) {
+    return { posWords: POSITIVE, neuWords: new Set(), negWords: NEGATIVE, phrases: PHRASES };
+  }
+  const terms = Array.isArray(dictionary) ? dictionary : dictionary.terms;
+  const posWords = new Set<string>();
+  const neuWords = new Set<string>();
+  const negWords = new Set<string>();
+  const phrases: [string, SentimentLabel][] = [];
+
+  for (const row of terms) {
+    const clean = row.term.trim().toLowerCase();
+    if (!clean) continue;
+    if (/\s/.test(clean)) {
+      phrases.push([clean, row.polarity]);
+    } else if (row.polarity === 'positive') {
+      posWords.add(clean);
+    } else if (row.polarity === 'negative') {
+      negWords.add(clean);
+    } else {
+      neuWords.add(clean);
+    }
+  }
+  // Longer phrases match first so overlapping shorter phrases don't preempt them
+  phrases.sort((a, b) => b[0].length - a[0].length);
+  return { posWords, neuWords, negWords, phrases };
+}
+
+export async function classifyComment(
+  text: string,
+  dictionary?: SentimentDictionary | SentimentTerm[] | null,
+): Promise<SentimentResult | null> {
+  const { posWords, neuWords, negWords, phrases } = buildBuckets(dictionary);
   const lowered = text.toLowerCase();
   let phrasePos = 0;
   let phraseNeg = 0;
+  let phraseNeu = 0;
   let haystack = lowered;
-  for (const [phrase, polarity] of PHRASES) {
+  for (const [phrase, polarity] of phrases) {
     if (!haystack.includes(phrase)) continue;
-    if (polarity > 0) phrasePos++;
-    else if (polarity < 0) phraseNeg++;
+    if (polarity === 'positive') phrasePos++;
+    else if (polarity === 'negative') phraseNeg++;
+    else phraseNeu++;
     haystack = haystack.split(phrase).join(' '); // consumed - don't double count
   }
 
   const tokens = (haystack.match(WORD) ?? []).map((t) => t.replace(/^'+|'+$/g, ''));
-  if (text.trim().length < 3 || (tokens.length === 0 && phrasePos + phraseNeg === 0)) return null;
+  if (text.trim().length < 3 || (tokens.length === 0 && phrasePos + phraseNeg + phraseNeu === 0)) {
+    return null;
+  }
 
   let pos = phrasePos;
   let neg = phraseNeg;
+  let neu = phraseNeu;
   let negation = 0;
   for (const t of tokens) {
     if (NEGATORS.has(t)) {
       negation = 3; // flips the next sentiment word within 3 tokens
       continue;
     }
-    const pol = POSITIVE.has(t) ? 1 : NEGATIVE.has(t) ? -1 : 0;
+    const pol = posWords.has(t) ? 1 : negWords.has(t) ? -1 : neuWords.has(t) ? 2 : 0;
     if (pol === 0) {
+      if (negation > 0) negation--;
+      continue;
+    }
+    if (pol === 2) {
+      neu++;
       if (negation > 0) negation--;
       continue;
     }
@@ -118,9 +163,37 @@ export async function classifyComment(text: string): Promise<SentimentResult | n
   }
 
   const net = pos - neg;
-  if (net === 0 && pos === 0 && neg === 0) return null;
-  const label = net > 0 ? 'positive' : net < 0 ? 'negative' : 'neutral';
-  // pseudo-confidence: 0.5 + margin, capped - a lexicon has no real confidence
+  if (net === 0 && pos === 0 && neg === 0) {
+    return neu > 0 ? { label: 'neutral', score: 0.5 } : null;
+  }
+  const label: SentimentLabel = net > 0 ? 'positive' : net < 0 ? 'negative' : 'neutral';
   const score = Math.round(Math.min(0.9, 0.5 + 0.1 * Math.min(4, Math.abs(net))) * 1000) / 1000;
   return { label, score };
+}
+
+export type CommentSegment = {
+  text: string;
+  normalized: string;
+  isWord: boolean;
+};
+
+/** Splits comment text into interactive word spans and untouched separators for click-a-word picking. */
+export function splitCommentSegments(text: string): CommentSegment[] {
+  const re = /([A-Za-z0-9][A-Za-z0-9'-]*)/g;
+  const out: CommentSegment[] = [];
+  let cursor = 0;
+  for (const match of text.matchAll(re)) {
+    const start = match.index ?? 0;
+    if (start > cursor) {
+      out.push({ text: text.slice(cursor, start), normalized: '', isWord: false });
+    }
+    const word = match[0];
+    const normalized = word.toLowerCase().replace(/^'+|'+$/g, '');
+    out.push({ text: word, normalized, isWord: normalized.length > 0 });
+    cursor = start + word.length;
+  }
+  if (cursor < text.length) {
+    out.push({ text: text.slice(cursor), normalized: '', isWord: false });
+  }
+  return out;
 }

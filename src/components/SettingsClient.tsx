@@ -15,6 +15,7 @@ import {
 import { UserAvatar } from '@/components/UserAvatar';
 import { updateAvatarUrl, updateDisplayName } from '@/lib/actions/auth';
 import { formatYearLevel, resizeAvatarToBlob } from '@/lib/avatar';
+import { formatNameLive } from '@/lib/format-name';
 import {
   DEFAULT_PREFS,
   ensureNotificationWorker,
@@ -421,7 +422,8 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
               type="text"
               className="input"
               value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
+              onChange={(e) => setFullName(formatNameLive(e.target.value))}
+              onBlur={() => setFullName((prev) => formatNameLive(prev, true))}
               maxLength={120}
               required
             />
@@ -459,13 +461,13 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
           )}
           {profile.sectionLabel && (
             <div className="flex items-center justify-between gap-4 py-3">
-              <dt className="shrink-0 font-medium text-zinc-600">Section</dt>
+              <dt className="shrink-0 font-medium text-zinc-600">Set</dt>
               <dd className="font-medium text-foreground">{profile.sectionLabel}</dd>
             </div>
           )}
         </dl>
         <p className="text-[11px] text-zinc-600">
-          Student ID, program, section, and role are managed by the college office.
+          Student ID, program, set, and role are managed by the college office.
         </p>
       </section>
 

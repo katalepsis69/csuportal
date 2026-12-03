@@ -1,24 +1,27 @@
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
-import { getSemesters } from '@/lib/cache';
+import { getSemesters, getSentimentDictionary } from '@/lib/cache';
 import { requireRole } from '@/lib/auth';
 import {
-  createAssignment,
   createEnrollment,
   createProgram,
   createQuestion,
   createSection,
-  createSemester,
   createSubject,
   importAssignmentsCsv,
   importEnrollmentsCsv,
   setCurrentSemester,
   togglePeriod,
 } from '@/lib/actions/admin';
-import type { Semester } from '@/lib/types';
+import type { DeanCommentQueueRow, Semester, SentimentDictionary } from '@/lib/types';
 import { semesterIsOpen } from '@/lib/types';
 import { StaffScaffold, IconUsersLine, IconBookLine, IconGearLine, IconChartLine } from '@/components/dashboard/StaffScaffold';
-import { AdminAssignmentsTable, type AssignmentRowItem } from '@/components/dashboard/AdminAssignmentsTable';
+import { AddSemesterForm } from '@/components/dashboard/AddSemesterForm';
+import {
+  AdminAssignmentsTable,
+  AssignFacultyForm,
+  type AssignmentRowItem,
+} from '@/components/dashboard/AdminAssignmentsTable';
 import {
   AdminProgramsTable,
   AdminQuestionsTable,
@@ -27,9 +30,11 @@ import {
 } from '@/components/dashboard/AdminCatalogTables';
 import { AdminCsvImportCard } from '@/components/dashboard/AdminCsvImportCard';
 import { AdminUsersTable, type UserRow } from '@/components/dashboard/AdminUsersTable';
+import { SentimentDictionaryCard } from '@/components/dashboard/SentimentDictionaryCard';
 import { StaffProvisionCard } from '@/components/dashboard/StaffProvisionCard';
 import { AdminDeleteButton, AdminForm } from '@/components/AdminForm';
 import { DbNotice } from '@/components/DbNotice';
+import { SoftSelect } from '@/components/SoftSelect';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,11 +42,12 @@ const TABS = [
   { key: 'users', label: 'Users & Accounts' },
   { key: 'semesters', label: 'Semesters / Period' },
   { key: 'programs', label: 'Programs' },
-  { key: 'sections', label: 'Sections' },
+  { key: 'sections', label: 'Sets' },
   { key: 'subjects', label: 'Subjects' },
   { key: 'assignments', label: 'Assignments' },
   { key: 'questions', label: 'Questions' },
   { key: 'enrollments', label: 'Enrollments' },
+  { key: 'sentiment', label: 'Sentiment Dictionary' },
 ] as const;
 
 const CURRICULUM_TABS = TABS.filter((t) => t.key !== 'users' && t.key !== 'semesters');
@@ -75,6 +81,8 @@ export default async function AdminPage({
     assignmentsRes,
     questionsRes,
     enrollmentsRes,
+    sentimentDictRes,
+    commentQueueRes,
   ] = await Promise.all([
     requireRole('dean', 'admin'),
     supabase
@@ -107,10 +115,16 @@ export default async function AdminPage({
       ? supabase
           .from('enrollments')
           .select(
-            'id, student:profiles(full_name, student_no), section_subject:section_subjects(semester:semesters(academic_year, term), section:sections(year_level, name, program:programs(code)), subject:subjects(code, name), faculty:profiles(full_name))',
+            'id, student:profiles(full_name, student_no), section_subject:section_subjects(semester_id, semester:semesters(academic_year, term), section:sections(year_level, name, program:programs(code)), subject:subjects(code, name), faculty:profiles(full_name))',
           )
           .order('created_at', { ascending: false })
           .limit(500)
+      : Promise.resolve({ data: null, error: null }),
+    tab === 'sentiment'
+      ? getSentimentDictionary()
+      : Promise.resolve({ data: null, error: null }),
+    tab === 'sentiment'
+      ? supabase.rpc('rpc_dean_comment_queue', { p_semester_id: null })
       : Promise.resolve({ data: null, error: null }),
   ]);
   void _profile;
@@ -124,7 +138,9 @@ export default async function AdminPage({
     subjectsRes.error ??
     assignmentsRes.error ??
     questionsRes.error ??
-    enrollmentsRes.error;
+    enrollmentsRes.error ??
+    sentimentDictRes.error ??
+    commentQueueRes.error;
 
   if (loadError) {
     return (
@@ -177,6 +193,7 @@ export default async function AdminPage({
     id: string;
     student: { full_name: string; student_no: string | null } | null;
     section_subject: {
+      semester_id: string;
       semester: { academic_year: string; term: string } | null;
       section: { year_level: number; name: string; program: { code: string } | null } | null;
       subject: { code: string; name: string } | null;
@@ -288,14 +305,21 @@ export default async function AdminPage({
         {tab === 'semesters' && (
           <div className="space-y-4">
             <div className="card overflow-x-auto">
-              <h2 className="mb-3 text-sm font-semibold">Semesters</h2>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold">Semesters &amp; evaluation period</h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    A semester can be active for classes and enrollments while evaluations stay closed. Use Force end sem to open evaluations immediately.
+                  </p>
+                </div>
+              </div>
               <table className="table">
                 <thead>
                   <tr className="border-b border-subtle">
                     <th className="th">AY</th>
                     <th className="th">Term</th>
                     <th className="th">Status</th>
-                    <th className="th">Window</th>
+                    <th className="th">Eval window</th>
                     <th className="th">Actions</th>
                   </tr>
                 </thead>
@@ -307,13 +331,27 @@ export default async function AdminPage({
                       </td>
                     </tr>
                   ) : (
-                    sems.map((s) => (
-                      <tr key={s.id} className="border-b border-subtle">
+                    [...sems]
+                      .sort((a, b) => Number(b.is_current) - Number(a.is_current))
+                      .map((s) => (
+                      <tr
+                        key={s.id}
+                        className={`border-b border-subtle ${s.is_current ? 'bg-tint-maroon/40' : ''}`}
+                      >
                         <td className="td font-medium">{s.academic_year}</td>
                         <td className="td">{s.term}</td>
                         <td className="td">
-                          {s.is_current && <span className="badge-brand mr-2">Current</span>}
-                          {semesterIsOpen(s) ? <span className="badge-positive">Open</span> : <span className="badge-gold">Closed</span>}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {s.is_current && <span className="badge-brand">Current</span>}
+                            {semesterIsOpen(s) ? (
+                              <span className="badge-positive">Eval open</span>
+                            ) : (
+                              <span className="badge-gold">Eval closed</span>
+                            )}
+                            {s.manual_override === 'open' && (
+                              <span className="text-[11px] text-muted-foreground">Forced</span>
+                            )}
+                          </div>
                         </td>
                         <td className="td text-xs text-cream-muted">
                           {s.opens_at
@@ -337,10 +375,22 @@ export default async function AdminPage({
                             <AdminForm action={togglePeriod} showSuccess={false}>
                               <input type="hidden" name="id" value={s.id} />
                               <input type="hidden" name="open" value={(!semesterIsOpen(s)).toString()} />
-                              <button type="submit" className="btn-outline min-h-11 px-3 py-1.5 text-xs">
-                                {semesterIsOpen(s) ? 'Close period' : 'Open period'}
+                              <button
+                                type="submit"
+                                className={`${s.is_current ? 'btn' : 'btn-outline'} min-h-11 px-3 py-1.5 text-xs`}
+                              >
+                                {semesterIsOpen(s) ? 'Close eval' : 'Force end sem (Open eval)'}
                               </button>
                             </AdminForm>
+                            {s.manual_override !== null && s.opens_at && s.closes_at && (
+                              <AdminForm action={togglePeriod} showSuccess={false}>
+                                <input type="hidden" name="id" value={s.id} />
+                                <input type="hidden" name="open" value="auto" />
+                                <button type="submit" className="btn-outline min-h-11 px-3 py-1.5 text-xs">
+                                  Use schedule
+                                </button>
+                              </AdminForm>
+                            )}
                             <AdminDeleteButton table="semesters" id={s.id} />
                           </div>
                         </td>
@@ -352,32 +402,28 @@ export default async function AdminPage({
             </div>
 
             <div className="card">
-              <h2 className="mb-3 text-sm font-semibold">Add semester</h2>
-              <AdminForm action={createSemester} className="grid grid-cols-1 gap-3 sm:grid-cols-5">
-                <div>
-                  <label className="label" htmlFor="sem-academic-year">Academic Year</label>
-                  <input id="sem-academic-year" name="academic_year" placeholder="2026-2027" className="input min-h-11" required />
-                </div>
-                <div>
-                  <label className="label" htmlFor="sem-term">Term</label>
-                  <select id="sem-term" name="term" className="input min-h-11" required>
-                    <option value="1st">1st</option>
-                    <option value="2nd">2nd</option>
-                    <option value="midyear">Midyear</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="label" htmlFor="sem-opens-at">Opens at</label>
-                  <input id="sem-opens-at" type="datetime-local" name="opens_at" className="input min-h-11" />
-                </div>
-                <div>
-                  <label className="label" htmlFor="sem-closes-at">Closes at</label>
-                  <input id="sem-closes-at" type="datetime-local" name="closes_at" className="input min-h-11" />
-                </div>
-                <div className="flex items-end">
-                  <button type="submit" className="btn min-h-11">Add semester</button>
-                </div>
-              </AdminForm>
+              <h2 className="mb-1 text-sm font-semibold">Add semester</h2>
+              <p className="mb-3 text-xs text-muted-foreground">
+                New semesters start with evaluations closed. Pick &ldquo;Closed until opened&rdquo; to open later via Force end sem, or choose a quick schedule.
+              </p>
+              <AddSemesterForm
+                academicYears={(() => {
+                  const y = Number(
+                    new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone: 'Asia/Manila' }).format(
+                      new Date(),
+                    ),
+                  );
+                  return Array.from({ length: 6 }, (_, i) => `${y - 1 + i}-${y + i}`);
+                })()}
+                defaultAcademicYear={(() => {
+                  const y = Number(
+                    new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone: 'Asia/Manila' }).format(
+                      new Date(),
+                    ),
+                  );
+                  return `${y}-${y + 1}`;
+                })()}
+              />
             </div>
           </div>
         )}
@@ -421,23 +467,23 @@ export default async function AdminPage({
           </div>
         )}
 
-        {/* Tab 4: Sections */}
+        {/* Tab 4: Sets */}
         {tab === 'sections' && (
           <div className="space-y-4">
             <div className="card overflow-x-auto">
-              <h2 className="mb-3 text-sm font-semibold">Sections</h2>
+              <h2 className="mb-3 text-sm font-semibold">Sets</h2>
               <table className="table">
                 <thead>
                   <tr className="border-b border-subtle">
                     <th className="th">Program</th>
                     <th className="th">Year</th>
-                    <th className="th">Section</th>
+                    <th className="th">Set</th>
                     <th className="th">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {secs.length === 0 ? (
-                    <tr><td className="td text-muted-foreground" colSpan={4}>No sections yet — add one below.</td></tr>
+                    <tr><td className="td text-muted-foreground" colSpan={4}>No sets yet — add one below.</td></tr>
                   ) : (
                     <AdminSectionsTable sections={secs} programs={programs ?? []} />
                   )}
@@ -445,36 +491,47 @@ export default async function AdminPage({
               </table>
             </div>
             <div className="card">
-              <h2 className="mb-3 text-sm font-semibold">Add section</h2>
+              <h2 className="mb-3 text-sm font-semibold">Add set</h2>
               {(programs ?? []).length === 0 ? (
                 <p className="text-xs text-zinc-600">
                   Add a degree program in{' '}
                   <Link href="/admin?tab=programs" className="font-semibold text-primary hover:underline">
                     Programs
                   </Link>{' '}
-                  before creating sections.
+                  before creating sets.
                 </p>
               ) : (
                 <AdminForm action={createSection} className="flex flex-wrap items-end gap-3">
                   <div>
                     <label className="label" htmlFor="sec-program">Program</label>
-                    <select id="sec-program" name="program_id" className="input min-h-11 w-48" required>
-                      {(programs ?? []).map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.code}
-                        </option>
-                      ))}
-                    </select>
+                    <SoftSelect
+                      id="sec-program"
+                      name="program_id"
+                      options={(programs ?? []).map((p) => ({ value: p.id, label: p.code }))}
+                      className="w-48"
+                      required
+                    />
                   </div>
                   <div>
                     <label className="label" htmlFor="sec-year">Year level</label>
                     <input id="sec-year" name="year_level" type="number" min={1} max={5} defaultValue={1} className="input min-h-11 w-24" required />
                   </div>
                   <div>
-                    <label className="label" htmlFor="sec-name">Section name</label>
-                    <input id="sec-name" name="name" placeholder="e.g. A" className="input min-h-11 w-36" required />
+                    <label className="label" htmlFor="sec-name">Set</label>
+                    <SoftSelect
+                      id="sec-name"
+                      name="name"
+                      defaultValue="A"
+                      options={[
+                        { value: 'A', label: 'Set A' },
+                        { value: 'B', label: 'Set B' },
+                        { value: 'C', label: 'Set C' },
+                      ]}
+                      className="w-32"
+                      required
+                    />
                   </div>
-                  <button type="submit" className="btn min-h-11">Add section</button>
+                  <button type="submit" className="btn min-h-11">Add set</button>
                 </AdminForm>
               )}
             </div>
@@ -514,24 +571,32 @@ export default async function AdminPage({
                 </div>
                 <div>
                   <label className="label" htmlFor="sub-program">Program</label>
-                  <select id="sub-program" name="program_id" defaultValue="" className="input min-h-11 w-40">
-                    <option value="">Shared / Any</option>
-                    {(programs ?? []).map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.code}
-                      </option>
-                    ))}
-                  </select>
+                  <SoftSelect
+                    id="sub-program"
+                    name="program_id"
+                    defaultValue=""
+                    options={[
+                      { value: '', label: 'Shared / Any' },
+                      ...(programs ?? []).map((p) => ({ value: p.id, label: p.code })),
+                    ]}
+                    className="w-40"
+                  />
                 </div>
                 <div>
                   <label className="label" htmlFor="sub-year">Year</label>
-                  <select id="sub-year" name="year_level" defaultValue="" className="input min-h-11 w-28">
-                    <option value="">All</option>
-                    <option value="1">1st Year</option>
-                    <option value="2">2nd Year</option>
-                    <option value="3">3rd Year</option>
-                    <option value="4">4th Year</option>
-                  </select>
+                  <SoftSelect
+                    id="sub-year"
+                    name="year_level"
+                    defaultValue=""
+                    options={[
+                      { value: '', label: 'All' },
+                      { value: '1', label: '1st Year' },
+                      { value: '2', label: '2nd Year' },
+                      { value: '3', label: '3rd Year' },
+                      { value: '4', label: '4th Year' },
+                    ]}
+                    className="w-28"
+                  />
                 </div>
                 <div className="flex-1 min-w-[200px]">
                   <label className="label" htmlFor="sub-name">Subject title</label>
@@ -552,7 +617,7 @@ export default async function AdminPage({
                   <thead>
                     <tr className="border-b border-subtle">
                       <th className="th">Semester</th>
-                      <th className="th">Section</th>
+                      <th className="th">Set</th>
                       <th className="th">Subject</th>
                       <th className="th">Faculty</th>
                       <th className="th">Actions</th>
@@ -566,10 +631,23 @@ export default async function AdminPage({
             ) : (
               <AdminAssignmentsTable
                 assignments={assigns}
-                semesters={sems.map((s) => ({ id: s.id, academic_year: s.academic_year, term: s.term }))}
+                semesters={sems.map((s) => ({
+                  id: s.id,
+                  academic_year: s.academic_year,
+                  term: s.term,
+                  is_current: s.is_current,
+                }))}
                 sections={secs}
                 subjects={subjectsList}
-                faculty={faculty.map((f) => ({ id: f.id, full_name: f.full_name }))}
+                faculty={faculty.map((f) => {
+                  const prog = Array.isArray(f.program) ? f.program[0] : f.program;
+                  return {
+                    id: f.id,
+                    full_name: f.full_name,
+                    program_id: f.program_id ?? null,
+                    program_code: prog?.code ?? null,
+                  };
+                })}
               />
             )}
             <div className="card">
@@ -578,47 +656,30 @@ export default async function AdminPage({
                 <p className="text-xs text-zinc-600">
                   Make sure at least one{' '}
                   <Link href="/admin?tab=semesters" className="font-semibold text-primary hover:underline">semester</Link>,{' '}
-                  <Link href="/admin?tab=sections" className="font-semibold text-primary hover:underline">section</Link>,{' '}
+                  <Link href="/admin?tab=sections" className="font-semibold text-primary hover:underline">set</Link>,{' '}
                   <Link href="/admin?tab=subjects" className="font-semibold text-primary hover:underline">subject</Link>, and faculty account exist before creating a class assignment.
                 </p>
               ) : (
-                <AdminForm action={createAssignment} className="grid grid-cols-1 gap-3 sm:grid-cols-5">
-                  <div>
-                    <label className="label" htmlFor="asg-semester">Semester</label>
-                    <select id="asg-semester" name="semester_id" className="input min-h-11" required>
-                      {sems.map((s) => (
-                        <option key={s.id} value={s.id}>{s.academic_year} {s.term}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="label" htmlFor="asg-section">Section</label>
-                    <select id="asg-section" name="section_id" className="input min-h-11" required>
-                      {secs.map((s) => (
-                        <option key={s.id} value={s.id}>{s.program?.code} {s.year_level}-{s.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="label" htmlFor="asg-subject">Subject</label>
-                    <select id="asg-subject" name="subject_id" className="input min-h-11" required>
-                      {subjectsList.map((s) => (
-                        <option key={s.id} value={s.id}>{s.code} · {s.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="label" htmlFor="asg-faculty">Faculty</label>
-                    <select id="asg-faculty" name="faculty_id" className="input min-h-11" required>
-                      {faculty.map((f) => (
-                        <option key={f.id} value={f.id}>{f.full_name}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="flex items-end">
-                    <button type="submit" className="btn min-h-11">Add</button>
-                  </div>
-                </AdminForm>
+                <AssignFacultyForm
+                  semesters={sems.map((s) => ({
+                    id: s.id,
+                    academic_year: s.academic_year,
+                    term: s.term,
+                    is_current: s.is_current,
+                  }))}
+                  currentSemesterId={currentSem?.id ?? null}
+                  sections={secs}
+                  subjects={subjectsList}
+                  faculty={faculty.map((f) => {
+                    const prog = Array.isArray(f.program) ? f.program[0] : f.program;
+                    return {
+                      id: f.id,
+                      full_name: f.full_name,
+                      program_id: f.program_id ?? null,
+                      program_code: prog?.code ?? null,
+                    };
+                  })}
+                />
               )}
             </div>
             <AdminCsvImportCard
@@ -711,6 +772,11 @@ export default async function AdminPage({
                         </td>
                         <td className="td">
                           {e.section_subject?.semester?.academic_year} {e.section_subject?.semester?.term}
+                          {currentSem && e.section_subject?.semester_id !== currentSem.id && (
+                            <span className="ml-1.5 text-[11px] font-medium text-gold-text">
+                              (Not current)
+                            </span>
+                          )}
                         </td>
                         <td className="td">
                           {e.section_subject?.subject?.code} ·{' '}
@@ -745,35 +811,43 @@ export default async function AdminPage({
                 <AdminForm action={createEnrollment} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
                     <label className="label" htmlFor="enr-student">Student</label>
-                    <select id="enr-student" name="student_id" className="input" required>
-                      {students.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.full_name} {s.student_no ? `(${s.student_no})` : ''}
-                        </option>
-                      ))}
-                    </select>
+                    <SoftSelect
+                      id="enr-student"
+                      name="student_id"
+                      options={students.map((s) => ({
+                        value: s.id,
+                        label: `${s.full_name}${s.student_no ? ` (${s.student_no})` : ''}`,
+                      }))}
+                      required
+                    />
                   </div>
                   <div>
-                    <label className="label" htmlFor="enr-class">Class (semester · section · subject · faculty)</label>
-                    <select id="enr-class" name="section_subject_id" className="input" required>
-                      {assigns.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.semester?.academic_year} {a.semester?.term} ·{' '}
-                          {a.section?.program?.code
-                            ? `${a.section.program.code} ${a.section.year_level}-${a.section.name}`
-                            : a.section?.name}{' '}
-                          · {a.subject?.code} · {a.faculty?.full_name}
-                        </option>
-                      ))}
-                    </select>
+                    <label className="label" htmlFor="enr-class">Class (semester · set · subject · faculty)</label>
+                    <SoftSelect
+                      id="enr-class"
+                      name="section_subject_id"
+                      defaultValue={assigns.find((a) => a.semester_id === currentSem?.id)?.id ?? ''}
+                      options={assigns.map((a) => {
+                        const secText = a.section?.program?.code
+                          ? `${a.section.program.code} ${a.section.year_level}-${a.section.name}`
+                          : (a.section?.name ?? '');
+                        return {
+                          value: a.id,
+                          label: `${a.semester?.academic_year ?? ''} ${a.semester?.term ?? ''}${
+                            a.semester_id === currentSem?.id ? ' (Current)' : ' (Not current)'
+                          } · ${secText} · ${a.subject?.code ?? ''} · ${a.faculty?.full_name ?? ''}`,
+                        };
+                      })}
+                      required
+                    />
                   </div>
                   <div className="flex items-end">
-                    <button type="submit" className="btn">Enroll</button>
+                    <button type="submit" className="btn min-h-11">Enroll</button>
                   </div>
                 </AdminForm>
               )}
               <p className="mt-4 text-xs text-muted-foreground">
-                {secs.length} sections · {assigns.length} classes · {students.length} registered students
+                {secs.length} sets · {assigns.length} classes · {students.length} registered students
               </p>
             </div>
             <AdminCsvImportCard
@@ -784,6 +858,14 @@ export default async function AdminPage({
               inputId="csv-enrollments"
             />
           </div>
+        )}
+
+        {/* Sentiment Dictionary & Comment Review */}
+        {tab === 'sentiment' && (
+          <SentimentDictionaryCard
+            initialDictionary={(sentimentDictRes.data ?? { languages: [], terms: [] }) as SentimentDictionary}
+            queueComments={(commentQueueRes.data ?? []) as DeanCommentQueueRow[]}
+          />
         )}
       </div>
     </StaffScaffold>

@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { getSentimentDictionary } from '@/lib/cache';
 import { z } from 'zod';
 
 export type SubmitInput = {
@@ -90,8 +91,11 @@ export async function submitEvaluation(input: SubmitInput): Promise<SubmitResult
   }
 
   // server-side lexicon is authoritative; the client tag is display-only
-  const { classifyComment } = await import('@/lib/sentiment');
-  const sentiment = await classifyComment(valid.comment);
+  const [{ classifyComment }, dictRes] = await Promise.all([
+    import('@/lib/sentiment'),
+    getSentimentDictionary(),
+  ]);
+  const sentiment = await classifyComment(valid.comment, dictRes.data);
 
   const { data, error } = await supabase.rpc('rpc_submit_evaluation', {
     p_section_subject_id: valid.sectionSubjectId,
@@ -110,6 +114,10 @@ export async function submitEvaluation(input: SubmitInput): Promise<SubmitResult
   if (!result?.ok) {
     return { ok: false, error: FRIENDLY[result?.error ?? ''] ?? 'Submission failed.' };
   }
+  revalidatePath('/student');
+  revalidatePath('/faculty');
+  revalidatePath('/dean');
+  revalidatePath('/reports');
   return { ok: true, evaluationId: result.evaluation_id };
 }
 
@@ -179,6 +187,15 @@ export async function joinClassByCode(code: string): Promise<JoinClassResult> {
   if (!res?.ok) {
     if (res?.error === 'invalid_code') {
       return { ok: false, error: 'No active class matches that code for the current semester.' };
+    }
+    if (res?.error === 'forbidden') {
+      return {
+        ok: false,
+        error: 'Only student accounts can join with a code (another browser tab may be signed in as Dean or Faculty).',
+      };
+    }
+    if (res?.error === 'unauthenticated') {
+      return { ok: false, error: 'Please sign in again.' };
     }
     return { ok: false, error: 'Could not join class right now.' };
   }

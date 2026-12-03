@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { FacultyInspectorDrawer } from './FacultyInspectorDrawer';
 import { IconSearchLine } from '@/components/icons';
+import type { SentimentDictionary } from '@/lib/types';
 
 export type DeanFacultyRow = {
   id: string;
@@ -33,12 +34,14 @@ export function DeanFacultyTable({
   semesterLabel,
   academicYear = null,
   term = null,
+  dictionary = null,
 }: {
   faculty: DeanFacultyRow[];
   semesterId: string | null;
   semesterLabel: string;
   academicYear?: string | null;
   term?: string | null;
+  dictionary?: SentimentDictionary | null;
 }) {
   const [search, setSearch] = useState('');
   const [flaggedOnly, setFlaggedOnly] = useState(false);
@@ -101,7 +104,7 @@ export function DeanFacultyTable({
             <thead>
               <tr className="border-b border-border bg-muted text-[11px] uppercase text-muted-foreground tracking-wider">
                 <th className="py-3 px-5 font-semibold">Faculty Instructor</th>
-                <th className="py-3 px-4 font-semibold text-center">Sections</th>
+                <th className="py-3 px-4 font-semibold text-center">Sets</th>
                 <th className="py-3 px-4 font-semibold text-center">Responses</th>
                 <th className="py-3 px-4 font-semibold">Appraisal Score</th>
                 <th className="py-3 px-5 font-semibold text-right">Dossier</th>
@@ -148,7 +151,7 @@ export function DeanFacultyTable({
                             )}
                           </div>
                           <span className="text-[11px] text-muted-foreground">
-                            {f.sectionsCount} section{f.sectionsCount === 1 ? '' : 's'} this term
+                            {f.sectionsCount} set{f.sectionsCount === 1 ? '' : 's'} this term
                           </span>
                         </div>
                       </div>
@@ -208,6 +211,7 @@ export function DeanFacultyTable({
         semesterLabel={semesterLabel}
         academicYear={academicYear}
         term={term}
+        dictionary={dictionary}
         onClose={() => setSelected(null)}
       />
     </>

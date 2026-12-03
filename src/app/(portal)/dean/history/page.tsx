@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
+import { getSentimentDictionary } from '@/lib/cache';
 import { requireRole } from '@/lib/auth';
-import type { HistoryRow } from '@/lib/types';
+import type { CommentRow, HistoryRow, SentimentLabel } from '@/lib/types';
+import { CommentReviewCard } from '@/components/dashboard/CommentReviewCard';
 import { DbNotice } from '@/components/DbNotice';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +22,7 @@ export default async function HistoryPage({
   const faculty = typeof sp.faculty === 'string' && sp.faculty ? sp.faculty : null;
 
   const supabase = await createClient();
-  const [_profile, { data, error }] = await Promise.all([
+  const [_profile, { data, error }, dictRes] = await Promise.all([
     requireRole('dean', 'admin'),
     supabase.rpc('rpc_history', {
       p_academic_year: ay,
@@ -28,6 +30,7 @@ export default async function HistoryPage({
       p_subject_id: subject,
       p_faculty_id: faculty,
     }),
+    faculty ? getSentimentDictionary() : Promise.resolve({ data: null, error: null }),
   ]);
   void _profile;
 
@@ -237,26 +240,27 @@ export default async function HistoryPage({
           </div>
           <div className="card">
             <h2 className="mb-3 text-sm font-semibold">Comments</h2>
-            <div className="space-y-2">
-              {detail.comments.map((r, i) => (
-                <div key={i} className="rounded-md border border-subtle bg-bg2 px-4 py-3">
-                  <p className="text-sm text-cream-dim">{String(r.comment)}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {new Date(String(r.at)).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila' })} ·{' '}
-                    <span
-                      className={
-                        r.label === 'positive'
-                          ? 'text-positive'
-                          : r.label === 'negative'
-                            ? 'text-negative'
-                            : 'text-muted-foreground'
-                      }
-                    >
-                      {String(r.label ?? 'neutral')}
-                    </span>
-                  </p>
-                </div>
-              ))}
+            <div className="space-y-3">
+              {detail.comments.map((r, i) => {
+                const row: CommentRow = {
+                  id: r.id ? String(r.id) : undefined,
+                  comment: String(r.comment ?? ''),
+                  label: (r.label as SentimentLabel | null) ?? null,
+                  auto_label: (r.auto_label as SentimentLabel | null) ?? null,
+                  reviewed_at: r.reviewed_at ? String(r.reviewed_at) : null,
+                  suggested_label: (r.suggested_label as SentimentLabel | null) ?? null,
+                  suggested_at: r.suggested_at ? String(r.suggested_at) : null,
+                  at: String(r.at ?? ''),
+                };
+                return (
+                  <CommentReviewCard
+                    key={row.id ?? i}
+                    comment={row}
+                    mode="dean"
+                    dictionary={dictRes.data}
+                  />
+                );
+              })}
               {detail.comments.length === 0 && <p className="text-sm text-muted-foreground">No comments</p>}
             </div>
           </div>

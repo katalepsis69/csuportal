@@ -167,7 +167,10 @@ test('signup, settings profile, and admin edit drawer wire student section and a
   const settingsPage = read('src/app/(portal)/settings/page.tsx');
   const settingsClient = read('src/components/SettingsClient.tsx');
   assert.ok(settingsPage.includes('sectionLabel'), 'settings/page.tsx must pass sectionLabel');
-  assert.ok(settingsClient.includes('Section'), 'SettingsClient must render Section on profile card');
+  assert.ok(
+    settingsClient.includes('profile.sectionLabel') && settingsClient.includes('>Set<'),
+    'SettingsClient must render Set on profile card',
+  );
 
   const usersTable = read('src/components/dashboard/AdminUsersTable.tsx');
   assert.ok(usersTable.includes('name="section_id"'), 'EditAccountDrawer must allow editing section_id');

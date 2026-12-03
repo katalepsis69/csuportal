@@ -2,6 +2,8 @@
 
 import React, { useMemo, useState } from 'react';
 import { AdminForm } from '@/components/AdminForm';
+import { SoftSelect } from '@/components/SoftSelect';
+import { formatNameLive } from '@/lib/format-name';
 import { createStaffAccount } from '@/lib/actions/admin';
 
 type ProgramItem = { id: string; code: string; name: string };
@@ -44,9 +46,7 @@ export function StaffProvisionCard({
   const checklistItems = useMemo(() => {
     if (!currentSemester || role !== 'faculty') return [];
     const secs = programId ? sections.filter((s) => s.program_id === programId) : sections;
-    const subs = programId
-      ? subjects.filter((s) => s.program_id === programId || !s.program_id)
-      : subjects;
+    const subs = programId ? subjects.filter((s) => s.program_id === programId) : subjects;
 
     const items: { key: string; sectionId: string; subjectId: string; label: string; takenBy?: string }[] = [];
     for (const sec of secs) {
@@ -87,6 +87,12 @@ export function StaffProvisionCard({
             required
             maxLength={120}
             placeholder="e.g. Dr. Elena Reyes"
+            onChange={(e) => {
+              e.currentTarget.value = formatNameLive(e.currentTarget.value);
+            }}
+            onBlur={(e) => {
+              e.currentTarget.value = formatNameLive(e.currentTarget.value, true);
+            }}
             className="input min-h-11"
           />
         </div>
@@ -103,33 +109,29 @@ export function StaffProvisionCard({
         </div>
         <div>
           <label htmlFor="staff-role" className="label">Role</label>
-          <select
+          <SoftSelect
             id="staff-role"
             name="role"
             value={role}
-            onChange={(e) => setRole(e.target.value as 'faculty' | 'dean')}
-            className="input min-h-11"
-          >
-            <option value="faculty">Faculty</option>
-            <option value="dean">Dean</option>
-          </select>
+            onValueChange={(v) => setRole(v as 'faculty' | 'dean')}
+            options={[
+              { value: 'faculty', label: 'Faculty' },
+              { value: 'dean', label: 'Dean' },
+            ]}
+          />
         </div>
         <div>
           <label htmlFor="staff-program" className="label">Designated program / course</label>
-          <select
+          <SoftSelect
             id="staff-program"
             name="program_id"
             value={programId}
-            onChange={(e) => setProgramId(e.target.value)}
-            className="input min-h-11"
-          >
-            <option value="">None / College-wide</option>
-            {programs.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.code} — {p.name}
-              </option>
-            ))}
-          </select>
+            onValueChange={setProgramId}
+            options={[
+              { value: '', label: 'None / College-wide' },
+              ...programs.map((p) => ({ value: p.id, label: `${p.code} — ${p.name}` })),
+            ]}
+          />
         </div>
         <div>
           <label htmlFor="staff-password" className="label">Temporary password</label>
@@ -157,7 +159,7 @@ export function StaffProvisionCard({
             </div>
             {checklistItems.length === 0 ? (
               <p className="text-xs text-muted-foreground">
-                No matching section-subject combinations found. Add sections or subjects under Curriculum &amp; Setup.
+                No matching set-subject combinations found. Add sets or subjects under Curriculum &amp; Setup.
               </p>
             ) : (
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3 max-h-52 overflow-y-auto pr-1">

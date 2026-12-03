@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useActionState, useEffect, useState } from 'react';
-import { AdminDeleteButton } from '@/components/AdminForm';
-import { updateAssignment, type AdminActionResult } from '@/lib/actions/admin';
+import { AdminDeleteButton, AdminForm } from '@/components/AdminForm';
+import { SoftSelect } from '@/components/SoftSelect';
+import { createAssignment, updateAssignment, type AdminActionResult } from '@/lib/actions/admin';
 
 export type AssignmentRowItem = {
   id: string;
@@ -22,14 +23,52 @@ function getJoinCode(jc: AssignmentRowItem['join_code']): string | null {
   return row?.code ?? null;
 }
 
-type SemesterOption = { id: string; academic_year: string; term: string };
-type SectionOption = { id: string; year_level: number; name: string; program: { code: string } };
-type SubjectOption = { id: string; code: string; name: string };
-type FacultyOption = { id: string; full_name: string };
+type SemesterOption = { id: string; academic_year: string; term: string; is_current?: boolean };
+type SectionOption = {
+  id: string;
+  program_id?: string;
+  year_level: number;
+  name: string;
+  program: { code: string };
+};
+type SubjectOption = {
+  id: string;
+  code: string;
+  name: string;
+  program_id?: string | null;
+  year_level?: number | null;
+};
+type FacultyOption = {
+  id: string;
+  full_name: string;
+  program_id?: string | null;
+  program_code?: string | null;
+};
 
 function formatSection(sec: AssignmentRowItem['section']): string {
   if (!sec) return '—';
   return sec.program?.code ? `${sec.program.code} ${sec.year_level}-${sec.name}` : `${sec.year_level}-${sec.name}`;
+}
+
+function filterByFacultyProgram(
+  facultyId: string,
+  sectionId: string,
+  faculty: FacultyOption[],
+  sections: SectionOption[],
+  subjects: SubjectOption[],
+) {
+  const programId = faculty.find((f) => f.id === facultyId)?.program_id ?? null;
+  const scopedSections = programId ? sections.filter((s) => s.program_id === programId) : sections;
+  const activeSection = scopedSections.find((s) => s.id === sectionId) ?? scopedSections[0] ?? null;
+  const progSubjects = programId ? subjects.filter((s) => s.program_id === programId) : subjects;
+  const scopedSubjects = activeSection
+    ? progSubjects.filter((s) => s.year_level == null || s.year_level === activeSection.year_level)
+    : progSubjects;
+  return {
+    programId,
+    sections: scopedSections,
+    subjects: scopedSubjects,
+  };
 }
 
 function AssignmentRow({
@@ -46,6 +85,10 @@ function AssignmentRow({
   faculty: FacultyOption[];
 }) {
   const [editing, setEditing] = useState(false);
+  const [facultyId, setFacultyId] = useState(assignment.faculty_id);
+  const [sectionId, setSectionId] = useState(assignment.section_id);
+  const [subjectId, setSubjectId] = useState(assignment.subject_id);
+
   const [state, formAction, pending] = useActionState(
     async (prev: AdminActionResult, fd: FormData) => {
       const res = await updateAssignment(prev, fd);
@@ -63,6 +106,29 @@ function AssignmentRow({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [editing]);
+
+  const scoped = filterByFacultyProgram(facultyId, sectionId, faculty, sections, subjects);
+
+  function handleFacultyChange(nextFacultyId: string) {
+    setFacultyId(nextFacultyId);
+    const next = filterByFacultyProgram(nextFacultyId, sectionId, faculty, sections, subjects);
+    const resolvedSectionId = next.sections.some((s) => s.id === sectionId)
+      ? sectionId
+      : (next.sections[0]?.id ?? '');
+    setSectionId(resolvedSectionId);
+    const afterSec = filterByFacultyProgram(nextFacultyId, resolvedSectionId, faculty, sections, subjects);
+    if (!afterSec.subjects.some((s) => s.id === subjectId)) {
+      setSubjectId(afterSec.subjects[0]?.id ?? '');
+    }
+  }
+
+  function handleSectionChange(nextSectionId: string) {
+    setSectionId(nextSectionId);
+    const next = filterByFacultyProgram(facultyId, nextSectionId, faculty, sections, subjects);
+    if (!next.subjects.some((s) => s.id === subjectId)) {
+      setSubjectId(next.subjects[0]?.id ?? '');
+    }
+  }
 
   if (!editing) {
     const code = getJoinCode(assignment.join_code);
@@ -89,7 +155,12 @@ function AssignmentRow({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setEditing(true)}
+              onClick={() => {
+                setFacultyId(assignment.faculty_id);
+                setSectionId(assignment.section_id);
+                setSubjectId(assignment.subject_id);
+                setEditing(true);
+              }}
               aria-label={`Edit ${assignment.subject?.code ?? 'assignment'} for ${formatSection(assignment.section)}`}
               className="btn-outline min-h-11 px-3 py-1.5 text-xs"
             >
@@ -107,62 +178,47 @@ function AssignmentRow({
       <td className="td" colSpan={6}>
         <form action={formAction} className="grid grid-cols-1 gap-2 sm:grid-cols-5 items-center">
           <input type="hidden" name="id" value={assignment.id} />
-          <select
+          <SoftSelect
             name="semester_id"
             defaultValue={assignment.semester_id}
             aria-label="Semester"
             disabled={pending}
-            className="input min-h-11"
+            options={semesters.map((s) => ({ value: s.id, label: `${s.academic_year} ${s.term}` }))}
             required
-          >
-            {semesters.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.academic_year} {s.term}
-              </option>
-            ))}
-          </select>
-          <select
-            name="section_id"
-            defaultValue={assignment.section_id}
-            aria-label="Section"
-            disabled={pending}
-            className="input min-h-11"
-            required
-          >
-            {sections.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.program?.code} {s.year_level}-{s.name}
-              </option>
-            ))}
-          </select>
-          <select
-            name="subject_id"
-            defaultValue={assignment.subject_id}
-            aria-label="Subject"
-            disabled={pending}
-            className="input min-h-11"
-            required
-          >
-            {subjects.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.code} · {s.name}
-              </option>
-            ))}
-          </select>
-          <select
+          />
+          <SoftSelect
             name="faculty_id"
-            defaultValue={assignment.faculty_id}
+            value={facultyId}
+            onValueChange={handleFacultyChange}
             aria-label="Faculty"
             disabled={pending}
-            className="input min-h-11"
+            options={faculty.map((f) => ({
+              value: f.id,
+              label: f.program_code ? `${f.full_name} (${f.program_code})` : f.full_name,
+            }))}
             required
-          >
-            {faculty.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.full_name}
-              </option>
-            ))}
-          </select>
+          />
+          <SoftSelect
+            name="section_id"
+            value={sectionId}
+            onValueChange={handleSectionChange}
+            aria-label="Set"
+            disabled={pending}
+            options={scoped.sections.map((s) => ({
+              value: s.id,
+              label: `${s.program?.code ?? ''} ${s.year_level}-${s.name}`.trim(),
+            }))}
+            required
+          />
+          <SoftSelect
+            name="subject_id"
+            value={subjectId}
+            onValueChange={setSubjectId}
+            aria-label="Subject"
+            disabled={pending}
+            options={scoped.subjects.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))}
+            required
+          />
           <div className="flex flex-wrap items-center gap-2">
             <button type="submit" disabled={pending} className="btn min-h-11 px-3 py-1.5 text-xs">
               {pending ? 'Saving…' : 'Save'}
@@ -187,6 +243,110 @@ function AssignmentRow({
   );
 }
 
+export function AssignFacultyForm({
+  semesters,
+  currentSemesterId,
+  sections,
+  subjects,
+  faculty,
+}: {
+  semesters: SemesterOption[];
+  currentSemesterId: string | null;
+  sections: SectionOption[];
+  subjects: SubjectOption[];
+  faculty: FacultyOption[];
+}) {
+  const [semesterId, setSemesterId] = useState(currentSemesterId ?? semesters[0]?.id ?? '');
+  const [facultyId, setFacultyId] = useState(faculty[0]?.id ?? '');
+  const initialScoped = filterByFacultyProgram(facultyId, '', faculty, sections, subjects);
+  const [sectionId, setSectionId] = useState(() => initialScoped.sections[0]?.id ?? '');
+  const scoped = filterByFacultyProgram(facultyId, sectionId, faculty, sections, subjects);
+  const [subjectId, setSubjectId] = useState(() => scoped.subjects[0]?.id ?? '');
+
+  function handleFacultyChange(nextFacultyId: string) {
+    setFacultyId(nextFacultyId);
+    const next = filterByFacultyProgram(nextFacultyId, '', faculty, sections, subjects);
+    const nextSecId = next.sections[0]?.id ?? '';
+    setSectionId(nextSecId);
+    const afterSec = filterByFacultyProgram(nextFacultyId, nextSecId, faculty, sections, subjects);
+    setSubjectId(afterSec.subjects[0]?.id ?? '');
+  }
+
+  function handleSectionChange(nextSectionId: string) {
+    setSectionId(nextSectionId);
+    const next = filterByFacultyProgram(facultyId, nextSectionId, faculty, sections, subjects);
+    if (!next.subjects.some((s) => s.id === subjectId)) {
+      setSubjectId(next.subjects[0]?.id ?? '');
+    }
+  }
+
+  return (
+    <AdminForm action={createAssignment} className="grid grid-cols-1 gap-3 sm:grid-cols-5">
+      <div>
+        <label className="label" htmlFor="asg-semester">Semester</label>
+        <SoftSelect
+          id="asg-semester"
+          name="semester_id"
+          value={semesterId}
+          onValueChange={setSemesterId}
+          options={semesters.map((s) => ({
+            value: s.id,
+            label: `${s.academic_year} ${s.term}${s.is_current ? ' (Current)' : ''}`,
+          }))}
+          required
+        />
+      </div>
+      <div>
+        <label className="label" htmlFor="asg-faculty">Faculty</label>
+        <SoftSelect
+          id="asg-faculty"
+          name="faculty_id"
+          value={facultyId}
+          onValueChange={handleFacultyChange}
+          options={faculty.map((f) => ({
+            value: f.id,
+            label: f.program_code ? `${f.full_name} (${f.program_code})` : f.full_name,
+          }))}
+          required
+        />
+      </div>
+      <div>
+        <label className="label" htmlFor="asg-section">Set</label>
+        <SoftSelect
+          id="asg-section"
+          name="section_id"
+          value={sectionId}
+          onValueChange={handleSectionChange}
+          placeholder={scoped.sections.length === 0 ? 'No matching sets' : 'Select set…'}
+          options={scoped.sections.map((s) => ({
+            value: s.id,
+            label: `${s.program?.code ?? ''} ${s.year_level}-${s.name}`.trim(),
+          }))}
+          required
+        />
+      </div>
+      <div>
+        <label className="label" htmlFor="asg-subject">Subject</label>
+        <SoftSelect
+          id="asg-subject"
+          name="subject_id"
+          value={subjectId}
+          onValueChange={setSubjectId}
+          placeholder={scoped.subjects.length === 0 ? 'No matching subjects' : 'Select subject…'}
+          options={scoped.subjects.map((s) => ({
+            value: s.id,
+            label: `${s.code} · ${s.name}`,
+          }))}
+          required
+        />
+      </div>
+      <div className="flex items-end">
+        <button type="submit" className="btn min-h-11">Add</button>
+      </div>
+    </AdminForm>
+  );
+}
+
 export function AdminAssignmentsTable({
   assignments,
   semesters,
@@ -207,7 +367,7 @@ export function AdminAssignmentsTable({
         <thead>
           <tr className="border-b border-subtle">
             <th className="th">Semester</th>
-            <th className="th">Section</th>
+            <th className="th">Set</th>
             <th className="th">Subject</th>
             <th className="th">Faculty</th>
             <th className="th">Join code</th>

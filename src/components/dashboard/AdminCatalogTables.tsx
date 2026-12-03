@@ -2,6 +2,7 @@
 
 import React, { useActionState, useEffect, useState } from 'react';
 import { AdminDeleteButton, AdminForm } from '@/components/AdminForm';
+import { SoftSelect } from '@/components/SoftSelect';
 import {
   toggleQuestion,
   updateProgram,
@@ -112,13 +113,26 @@ function SectionEditRow({ s, programs }: { s: SectionRow; programs: ProgramRow[]
       <td className="td" colSpan={4}>
         <form action={formAction} className="flex flex-wrap items-center gap-2">
           <input type="hidden" name="id" value={s.id} />
-          <select name="program_id" defaultValue={s.program_id} aria-label="Program" className="input min-h-11 w-36" required>
-            {programs.map((p) => (
-              <option key={p.id} value={p.id}>{p.code}</option>
-            ))}
-          </select>
+          <SoftSelect
+            name="program_id"
+            defaultValue={s.program_id}
+            aria-label="Program"
+            options={programs.map((p) => ({ value: p.id, label: p.code }))}
+            className="w-36"
+            required
+          />
           <input name="year_level" type="number" min={1} max={5} defaultValue={s.year_level} aria-label="Year level" className="input min-h-11 w-24" required />
-          <input name="name" defaultValue={s.name} aria-label="Section name" className="input min-h-11 w-28" required />
+          <SoftSelect
+            name="name"
+            defaultValue={s.name}
+            aria-label="Set"
+            options={Array.from(new Set(['A', 'B', 'C', s.name])).map((n) => ({
+              value: n,
+              label: `Set ${n}`,
+            }))}
+            className="w-28"
+            required
+          />
           <button type="submit" disabled={pending} className="btn min-h-11 px-3 py-1.5 text-xs">{pending ? 'Saving…' : 'Save'}</button>
           <button type="button" onClick={() => setEditing(false)} disabled={pending} className="btn-outline min-h-11 px-3 py-1.5 text-xs">Cancel</button>
           {state?.error && <p role="alert" className="w-full text-xs text-destructive">{state.error}</p>}
@@ -164,19 +178,26 @@ function SubjectEditRow({ s, programs }: { s: SubjectRow; programs: ProgramRow[]
         <form action={formAction} className="flex flex-wrap items-center gap-2">
           <input type="hidden" name="id" value={s.id} />
           <input name="code" defaultValue={s.code} aria-label="Subject code" className="input min-h-11 w-28 uppercase" required />
-          <select name="program_id" defaultValue={s.program_id ?? ''} aria-label="Program" className="input min-h-11 w-36">
-            <option value="">Shared</option>
-            {programs.map((p) => (
-              <option key={p.id} value={p.id}>{p.code}</option>
-            ))}
-          </select>
-          <select name="year_level" defaultValue={s.year_level ? String(s.year_level) : ''} aria-label="Year level" className="input min-h-11 w-28">
-            <option value="">All</option>
-            <option value="1">1st Year</option>
-            <option value="2">2nd Year</option>
-            <option value="3">3rd Year</option>
-            <option value="4">4th Year</option>
-          </select>
+          <SoftSelect
+            name="program_id"
+            defaultValue={s.program_id ?? ''}
+            aria-label="Program"
+            options={[{ value: '', label: 'Shared' }, ...programs.map((p) => ({ value: p.id, label: p.code }))]}
+            className="w-36"
+          />
+          <SoftSelect
+            name="year_level"
+            defaultValue={s.year_level ? String(s.year_level) : ''}
+            aria-label="Year level"
+            options={[
+              { value: '', label: 'All' },
+              { value: '1', label: '1st Year' },
+              { value: '2', label: '2nd Year' },
+              { value: '3', label: '3rd Year' },
+              { value: '4', label: '4th Year' },
+            ]}
+            className="w-28"
+          />
           <input name="name" defaultValue={s.name} aria-label="Subject title" className="input min-h-11 flex-1 min-w-[180px]" required />
           <button type="submit" disabled={pending} className="btn min-h-11 px-3 py-1.5 text-xs">{pending ? 'Saving…' : 'Save'}</button>
           <button type="button" onClick={() => setEditing(false)} disabled={pending} className="btn-outline min-h-11 px-3 py-1.5 text-xs">Cancel</button>

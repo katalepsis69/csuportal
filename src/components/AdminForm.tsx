@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
+import { SpinnerIcon } from '@/components/LoadingSkeletons';
 import { adminDelete, type AdminActionResult } from '@/lib/actions/admin';
 
 type AdminAction = (state: AdminActionResult, fd: FormData) => Promise<AdminActionResult>;
@@ -43,7 +44,12 @@ export function AdminForm({
           {state.message ?? 'Saved.'}
         </p>
       )}
-      {pending && <p className="text-xs text-muted-foreground sm:col-span-full">Working…</p>}
+      {pending && (
+        <p role="status" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground sm:col-span-full">
+          <SpinnerIcon className="h-3.5 w-3.5 text-primary" />
+          <span>Saving…</span>
+        </p>
+      )}
     </form>
   );
 }
@@ -55,8 +61,9 @@ export function AdminDeleteButton({ table, id }: { table: string; id: string }) 
     <form action={formAction} className="inline-flex items-center gap-1.5">
       <input type="hidden" name="table" value={table} />
       <input type="hidden" name="id" value={id} />
-      <button type="submit" className="btn-danger" disabled={pending}>
-        Delete
+      <button type="submit" className="btn-danger min-h-11 inline-flex items-center gap-1.5" disabled={pending}>
+        {pending && <SpinnerIcon className="h-3 w-3" />}
+        <span>{pending ? 'Removing…' : 'Delete'}</span>
       </button>
       {state?.error && <span className="text-xs text-destructive">{state.error}</span>}
     </form>

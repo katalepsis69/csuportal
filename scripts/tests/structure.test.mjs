@@ -95,7 +95,7 @@ test('query-result tables render an explicit empty state, never a bare header', 
     ['src/app/(portal)/reports/page.tsx', 'No subject data recorded'],
     ['src/app/(portal)/reports/page.tsx', 'No semester data recorded'],
     ['src/app/(portal)/admin/page.tsx', 'No programs yet'],
-    ['src/app/(portal)/admin/page.tsx', 'No sections yet'],
+    ['src/app/(portal)/admin/page.tsx', 'No sets yet'],
     ['src/app/(portal)/admin/page.tsx', 'No subjects yet'],
     ['src/app/(portal)/admin/page.tsx', 'No class assignments yet'],
     ['src/app/(portal)/admin/page.tsx', 'No questions yet'],
@@ -276,6 +276,50 @@ test('dead-end and UI regression guards: views, Escape, empty semesters, wrappin
   assert.ok(staffProvision.includes('name="program_id"') && staffProvision.includes('name="assignment_targets"'),
     'staff provisioning form must allow designating a program and teaching load checklist');
   assert.ok(
+    read('src/components/dashboard/AdminAssignmentsTable.tsx').includes('id="asg-semester"') &&
+      read('src/components/dashboard/AdminAssignmentsTable.tsx').includes('filterByFacultyProgram') &&
+      read('src/components/dashboard/AdminAssignmentsTable.tsx').includes('s.year_level === activeSection.year_level'),
+    'Assignments form must default to current semester and scope sets/subjects to faculty program and set year level',
+  );
+  assert.ok(
+    read('src/lib/actions/admin.ts').includes('enrollSectionStudentsForSemester'),
+    'setCurrentSemester must enroll section-matched students into the newly activated semester classes',
+  );
+  assert.ok(
+    read('src/app/(portal)/layout.tsx').includes('PortalAutoRefresh') &&
+      read('src/lib/actions/admin.ts').includes("revalidatePath('/student')"),
+    'portal layout must auto-refresh open dashboards and admin mutations must revalidate /student',
+  );
+  assert.ok(
+    adminPage.includes('Force end sem (Open eval)') &&
+      read('src/lib/actions/admin.ts').includes("open === 'auto' ? null"),
+    'semesters tab must clarify eval open/closed state, force end sem, and schedule reset',
+  );
+  assert.ok(
+    read('src/components/StudentPortalTabs.tsx').includes('is currently in progress.'),
+    'student closed-window banner must state when the current semester is in progress',
+  );
+  assert.ok(
+    read('src/components/dashboard/AddSemesterForm.tsx').includes('sem-window-preset') &&
+      !read('src/components/dashboard/AddSemesterForm.tsx').includes('datetime-local'),
+    'AddSemesterForm must use Academic Year dropdown and simple schedule presets / date inputs instead of datetime-local',
+  );
+  for (const file of walk('src').filter((f) => f.endsWith('.tsx') && f !== 'src/components/SoftSelect.tsx')) {
+    assert.ok(!/<select[\s>]/.test(read(file)), `${file} must use SoftSelect instead of native <select>`);
+  }
+  assert.ok(
+    read('src/app/(portal)/admin/page.tsx').includes("label: 'Sets'") &&
+      read('src/components/login/AuthCard.tsx').includes('Set ${sec}') &&
+      nav.includes("return pathname === '/dean' && !currentView"),
+    'UI must use Set/Sets terminology with A-C sets and exact /dean nav active match',
+  );
+  assert.ok(
+    existsSync(new URL('../../src/components/LoadingSkeletons.tsx', import.meta.url)) &&
+      !read('src/app/(portal)/loading.tsx').includes('bg-panel2') &&
+      !read('src/components/dashboard/FacultyInspectorDrawer.tsx').includes('Loading dossier…'),
+    'loading states must use unified soft LoadingSkeletons instead of raw bg-panel2/text placeholders',
+  );
+  assert.ok(
     adminPage.includes("requireRole('dean', 'admin')") &&
       !adminPage.includes('<option value="admin">Administrator</option>') &&
       nav.includes("admin: DEAN_NAV"),
@@ -300,5 +344,41 @@ test('dead-end and UI regression guards: views, Escape, empty semesters, wrappin
   assert.ok(
     settingsClient.includes('grid-cols-1 gap-6 lg:grid-cols-2') && settingsClient.includes('card min-w-0'),
     'SettingsClient cards must stay bounded inside a grid-cols-1 mobile track',
+  );
+
+  // Live name formatting on space across all Full Name inputs
+  for (const file of [
+    'src/components/login/AuthCard.tsx',
+    'src/components/dashboard/StaffProvisionCard.tsx',
+    'src/components/dashboard/AdminUsersTable.tsx',
+    'src/components/SettingsClient.tsx',
+  ]) {
+    assert.ok(read(file).includes('formatNameLive('), `${file} must apply formatNameLive on Full Name input`);
+  }
+
+  // Self-learning multilingual sentiment dictionary & Dean/Faculty review boundaries
+  const sentimentCard = read('src/components/dashboard/SentimentDictionaryCard.tsx');
+  const reviewCard = read('src/components/dashboard/CommentReviewCard.tsx');
+  const sentimentActions = read('src/lib/actions/sentiment.ts');
+  assert.ok(
+    adminPage.includes("key: 'sentiment'") &&
+      sentimentCard.includes('+ Add language') &&
+      sentimentCard.includes('Positive words') &&
+      sentimentCard.includes('Neutral words') &&
+      sentimentCard.includes('Negative words'),
+    'Sentiment Dictionary tab must expose custom language creation and Positive/Neutral/Negative boxes',
+  );
+  assert.ok(
+    reviewCard.includes('splitCommentSegments') &&
+      reviewCard.includes('Add word or phrase to sentiment dictionary') &&
+      reviewCard.includes('suggestCommentSentiment') &&
+      reviewCard.includes('reviewCommentSentiment'),
+    'CommentReviewCard must support click-a-word dictionary additions, Dean label verification, and Faculty suggestions',
+  );
+  assert.ok(
+    sentimentActions.includes("requireRole('faculty')") &&
+      sentimentActions.includes("requireRole('dean', 'admin')") &&
+      !read('src/app/(portal)/faculty/page.tsx').includes('mode="dean"'),
+    'Faculty may only suggest sentiment corrections while Dean/Admin retains review & dictionary write control',
   );
 });

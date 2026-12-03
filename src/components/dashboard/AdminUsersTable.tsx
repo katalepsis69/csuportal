@@ -4,6 +4,8 @@ import React, { useActionState, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { IconSearchLine } from '@/components/dashboard/StaffScaffold';
 import { IconX } from '@/components/icons';
+import { SoftSelect } from '@/components/SoftSelect';
+import { formatNameLive } from '@/lib/format-name';
 import { UserAvatar } from '@/components/UserAvatar';
 import {
   deleteUserAccount,
@@ -98,18 +100,19 @@ function RoleControl({
   return (
     <form action={formAction} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="id" value={userId} />
-      <select
+      <SoftSelect
         name="role"
         value={selected}
         disabled={isSelf || pending}
         aria-label={`Change role for ${fullName}`}
-        onChange={(e) => setSelected(e.target.value as UserRow['role'])}
-        className="min-h-11 rounded-xl border border-border bg-card px-2.5 py-1.5 text-xs text-foreground focus:border-primary cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-      >
-        <option value="student">Student</option>
-        <option value="faculty">Faculty</option>
-        <option value="dean">Dean</option>
-      </select>
+        onValueChange={(v) => setSelected(v as UserRow['role'])}
+        options={[
+          { value: 'student', label: 'Student' },
+          { value: 'faculty', label: 'Faculty' },
+          { value: 'dean', label: 'Dean' },
+        ]}
+        className="w-28 text-xs"
+      />
       {dirty && !isSelf && (
         <button type="submit" disabled={pending} className="btn-outline min-h-11 px-3 py-1.5 text-xs">
           {pending ? 'Saving…' : 'Save'}
@@ -226,9 +229,7 @@ function EditAccountDrawer({
     const semLoads = currentLoads.filter((l) => l.semester_id === currentSemesterId);
     const loadMap = new Map(semLoads.map((l) => [`${l.section_id}:${l.subject_id}`, l]));
     const secs = programValue ? sections.filter((s) => s.program_id === programValue) : sections;
-    const subs = programValue
-      ? subjects.filter((s) => s.program_id === programValue || !s.program_id)
-      : subjects;
+    const subs = programValue ? subjects.filter((s) => s.program_id === programValue) : subjects;
 
     const items: {
       key: string;
@@ -326,24 +327,30 @@ function EditAccountDrawer({
                 required
                 maxLength={120}
                 defaultValue={user.full_name}
+                onChange={(e) => {
+                  e.currentTarget.value = formatNameLive(e.currentTarget.value);
+                }}
+                onBlur={(e) => {
+                  e.currentTarget.value = formatNameLive(e.currentTarget.value, true);
+                }}
                 className="input min-h-11"
               />
             </div>
 
             <div>
               <label htmlFor="edit-role" className="label">Role</label>
-              <select
+              <SoftSelect
                 id="edit-role"
                 name={isSelf ? undefined : 'role'}
                 value={roleValue}
                 disabled={isSelf || pending}
-                onChange={(e) => setRoleValue(e.target.value as UserRow['role'])}
-                className="input min-h-11 disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                <option value="student">Student</option>
-                <option value="faculty">Faculty</option>
-                <option value="dean">Dean</option>
-              </select>
+                onValueChange={(v) => setRoleValue(v as UserRow['role'])}
+                options={[
+                  { value: 'student', label: 'Student' },
+                  { value: 'faculty', label: 'Faculty' },
+                  { value: 'dean', label: 'Dean' },
+                ]}
+              />
               {isSelf && (
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   You cannot change your own dean role while signed in.
@@ -353,23 +360,19 @@ function EditAccountDrawer({
 
             <div>
               <label htmlFor="edit-program" className="label">Designated program / course</label>
-              <select
+              <SoftSelect
                 id="edit-program"
                 name="program_id"
                 value={programValue}
-                onChange={(e) => {
-                  setProgramValue(e.target.value);
+                onValueChange={(v) => {
+                  setProgramValue(v);
                   setSectionValue('');
                 }}
-                className="input min-h-11"
-              >
-                <option value="">None / College-wide</option>
-                {programs.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.code} — {p.name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: '', label: 'None / College-wide' },
+                  ...programs.map((p) => ({ value: p.id, label: `${p.code} — ${p.name}` })),
+                ]}
+              />
             </div>
 
             {roleValue === 'student' && (
@@ -388,43 +391,41 @@ function EditAccountDrawer({
                   </div>
                   <div>
                     <label htmlFor="edit-year-level" className="label">Year level</label>
-                    <select
+                    <SoftSelect
                       id="edit-year-level"
                       name="year_level"
                       value={yearValue}
-                      onChange={(e) => {
-                        setYearValue(e.target.value);
+                      onValueChange={(v) => {
+                        setYearValue(v);
                         setSectionValue('');
                       }}
-                      className="input min-h-11"
-                    >
-                      <option value="">Not set</option>
-                      <option value="1">1st Year</option>
-                      <option value="2">2nd Year</option>
-                      <option value="3">3rd Year</option>
-                      <option value="4">4th Year</option>
-                      <option value="5">5th Year</option>
-                    </select>
+                      options={[
+                        { value: '', label: 'Not set' },
+                        { value: '1', label: '1st Year' },
+                        { value: '2', label: '2nd Year' },
+                        { value: '3', label: '3rd Year' },
+                        { value: '4', label: '4th Year' },
+                        { value: '5', label: '5th Year' },
+                      ]}
+                    />
                   </div>
                 </div>
 
                 <div>
-                  <label htmlFor="edit-section" className="label">Section (auto-enrolls current classes)</label>
-                  <select
+                  <label htmlFor="edit-section" className="label">Set (auto-enrolls current classes)</label>
+                  <SoftSelect
                     id="edit-section"
                     name="section_id"
                     value={sectionValue}
-                    onChange={(e) => setSectionValue(e.target.value)}
-                    className="input min-h-11"
-                  >
-                    <option value="">Auto-match default section</option>
-                    {filteredSections.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.program?.code ? `${s.program.code} ` : ''}
-                        {s.year_level}-{s.name}
-                      </option>
-                    ))}
-                  </select>
+                    onValueChange={setSectionValue}
+                    options={[
+                      { value: '', label: 'Auto-match default set' },
+                      ...filteredSections.map((s) => ({
+                        value: s.id,
+                        label: `${s.program?.code ? `${s.program.code} ` : ''}${s.year_level}-${s.name}`,
+                      })),
+                    ]}
+                  />
                 </div>
               </>
             )}
@@ -572,17 +573,18 @@ export function AdminUsersTable({
             />
           </div>
 
-          <select
+          <SoftSelect
             value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
+            onValueChange={setRoleFilter}
             aria-label="Filter by role"
-            className="min-h-11 rounded-xl border border-border bg-card px-3 py-1.5 text-xs text-foreground focus:border-primary cursor-pointer"
-          >
-            <option value="all">All roles</option>
-            <option value="student">Students</option>
-            <option value="faculty">Faculty</option>
-            <option value="dean">Deans</option>
-          </select>
+            options={[
+              { value: 'all', label: 'All roles' },
+              { value: 'student', label: 'Students' },
+              { value: 'faculty', label: 'Faculty' },
+              { value: 'dean', label: 'Deans' },
+            ]}
+            className="w-32 text-xs"
+          />
         </div>
       </div>
 

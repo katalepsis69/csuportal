@@ -118,6 +118,7 @@ const CURRICULUM_TABS = new Set([
   'assignments',
   'questions',
   'enrollments',
+  'sentiment',
 ]);
 
 function useActiveCheck() {
@@ -133,8 +134,8 @@ function useActiveCheck() {
     if (href === '/student' && (pathname.startsWith('/student/eval/') || (pathname === '/student' && currentView))) {
       return false;
     }
-    if (href === '/dean' && pathname === '/dean' && currentView) {
-      return false;
+    if (href === '/dean') {
+      return pathname === '/dean' && !currentView;
     }
     if (pathname === '/admin' && href.startsWith('/admin')) {
       if (href === '/admin') return !currentTab || currentTab === 'users';

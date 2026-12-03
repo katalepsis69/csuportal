@@ -1,9 +1,11 @@
+import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
-import { getSemesters } from '@/lib/cache';
+import { getSemesters, getSentimentDictionary } from '@/lib/cache';
 import { requireRole } from '@/lib/auth';
 import { AvgBar, SentimentPie } from '@/components/Charts.client';
 import PdfDownloadButton from '@/components/PdfDownloadButton';
 import { DbNotice } from '@/components/DbNotice';
+import { SoftSelect } from '@/components/SoftSelect';
 import { semesterIsOpen, type DeanOverview, type Semester } from '@/lib/types';
 import { DeanFacultyTable, type DeanFacultyRow } from '@/components/dashboard/DeanFacultyTable';
 
@@ -38,14 +40,16 @@ export default async function DeanPage({
     _profile,
     { data: semesters, error: semestersError },
     { data, error },
+    { data: sentimentDict, error: dictError },
   ] = await Promise.all([
     requireRole('dean', 'admin'),
     getSemesters(),
     supabase.rpc('rpc_dean_overview', { p_semester_id: semesterId }),
+    getSentimentDictionary(),
   ]);
   void _profile;
 
-  const loadError = semestersError ?? error;
+  const loadError = semestersError ?? error ?? dictError;
   if (loadError) {
     return (
       <div className="space-y-4">
@@ -139,20 +143,19 @@ export default async function DeanPage({
           <div className="flex flex-wrap items-center gap-2.5">
             <form method="get" className="flex items-center gap-1.5">
               {rosterOnly && <input type="hidden" name="view" value="roster" />}
-              <select
+              <SoftSelect
                 name="sem"
                 aria-label="Select semester"
                 defaultValue={semesterId ?? ''}
-                className="min-h-11 appearance-none bg-card border border-border hover:border-brand/40 text-xs font-medium text-foreground px-3.5 py-2 rounded-xl focus:border-brand transition-colors cursor-pointer"
-              >
-                <option value="">Current semester</option>
-                {semestersList.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.academic_year} {s.term}
-                    {s.is_current ? ' (current)' : ''}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: '', label: 'Current semester' },
+                  ...semestersList.map((s) => ({
+                    value: s.id,
+                    label: `${s.academic_year} ${s.term}${s.is_current ? ' (current)' : ''}`,
+                  })),
+                ]}
+                className="w-48 text-xs font-medium"
+              />
               <button type="submit" className="btn-outline min-h-11 px-3.5 py-2 text-xs">
                 Filter
               </button>
@@ -398,6 +401,7 @@ export default async function DeanPage({
           semesterLabel={label}
           academicYear={semester?.academic_year ?? null}
           term={semester?.term ?? null}
+          dictionary={sentimentDict}
         />
       </section>
 
@@ -459,6 +463,14 @@ export default async function DeanPage({
                 <span className="text-positive font-semibold">{sentiment.positive} Positive</span>
                 <span className="text-muted-foreground">{sentiment.neutral} Neutral</span>
                 <span className="text-negative font-semibold">{sentiment.negative} Critical</span>
+              </div>
+              <div className="pt-1">
+                <Link
+                  href="/admin?tab=sentiment"
+                  className="inline-flex min-h-11 items-center rounded-xl border border-border bg-card px-3 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
+                >
+                  Manage sentiment dictionary &amp; review comments
+                </Link>
               </div>
             </div>
             <div className="w-full sm:w-80 shrink-0">

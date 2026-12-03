@@ -19,6 +19,8 @@ import {
   requestPasswordReset,
   resolveLoginEmail,
 } from '@/lib/actions/auth';
+import { SoftSelect } from '@/components/SoftSelect';
+import { formatNameLive } from '@/lib/format-name';
 import {
   formatAuthRateLimitError,
   isRateLimitError,
@@ -108,7 +110,7 @@ export function AuthCard({
     const matches = sections
       .filter((s) => s.program_code === programCode && s.year_level === yr)
       .map((s) => s.name);
-    return matches.length > 0 ? matches : ['A'];
+    return matches.length > 0 ? matches : ['A', 'B', 'C'];
   })();
   const effectiveSectionName = availableSectionNames.includes(sectionName)
     ? sectionName
@@ -615,8 +617,11 @@ export function AuthCard({
                   }`}
                   placeholder="Your full name"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  onBlur={() => markTouched('name')}
+                  onChange={(e) => setName(formatNameLive(e.target.value))}
+                  onBlur={() => {
+                    setName((prev) => formatNameLive(prev, true));
+                    markTouched('name');
+                  }}
                   aria-invalid={touched.name && !isNameValid}
                   aria-describedby={touched.name && !isNameValid ? 'student-name-error' : undefined}
                   required
@@ -700,53 +705,44 @@ export function AuthCard({
               <label className="label" htmlFor="programCode">
                 Degree Program <span className="text-negative" aria-hidden="true">*</span>
               </label>
-              <select
+              <SoftSelect
                 id="programCode"
-                className="input cursor-pointer min-h-11"
                 value={programCode}
-                onChange={(e) => setProgramCode(e.target.value)}
-              >
-                {programs.map((p) => (
-                  <option key={p.code} value={p.code}>
-                    {p.name} ({p.code})
-                  </option>
-                ))}
-              </select>
+                onValueChange={setProgramCode}
+                options={programs.map((p) => ({ value: p.code, label: `${p.name} (${p.code})` }))}
+              />
             </div>
 
             <div className="sm:col-span-2">
               <label className="label" htmlFor="yearLevel">
                 Year Level <span className="text-negative" aria-hidden="true">*</span>
               </label>
-              <select
+              <SoftSelect
                 id="yearLevel"
-                className="input cursor-pointer min-h-11"
                 value={yearLevel}
-                onChange={(e) => setYearLevel(e.target.value)}
-              >
-                <option value="1">1st Year</option>
-                <option value="2">2nd Year</option>
-                <option value="3">3rd Year</option>
-                <option value="4">4th Year</option>
-              </select>
+                onValueChange={setYearLevel}
+                options={[
+                  { value: '1', label: '1st Year' },
+                  { value: '2', label: '2nd Year' },
+                  { value: '3', label: '3rd Year' },
+                  { value: '4', label: '4th Year' },
+                ]}
+              />
             </div>
 
             <div>
               <label className="label" htmlFor="sectionName">
-                Section <span className="text-negative" aria-hidden="true">*</span>
+                Set <span className="text-negative" aria-hidden="true">*</span>
               </label>
-              <select
+              <SoftSelect
                 id="sectionName"
-                className="input cursor-pointer min-h-11"
                 value={effectiveSectionName}
-                onChange={(e) => setSectionName(e.target.value)}
-              >
-                {availableSectionNames.map((sec) => (
-                  <option key={sec} value={sec}>
-                    Section {sec}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setSectionName}
+                options={availableSectionNames.map((sec) => ({
+                  value: sec,
+                  label: `Set ${sec}`,
+                }))}
+              />
             </div>
           </div>
         )}

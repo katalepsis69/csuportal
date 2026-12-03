@@ -214,7 +214,7 @@ export default function EvalForm({
             {sectionName && (
               <div className="flex items-center gap-2 text-foreground">
                 <span>
-                  Section: <strong className="font-semibold text-primary">{sectionName}</strong>
+                  Set: <strong className="font-semibold text-primary">{sectionName}</strong>
                 </span>
               </div>
             )}

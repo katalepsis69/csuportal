@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { BarChartSkeleton, SentimentChartSkeleton } from '@/components/LoadingSkeletons';
 
 /**
  * Recharts is ~110KB gzipped and the charts sit below the summary cards, so
@@ -10,12 +11,20 @@ import dynamic from 'next/dynamic';
  */
 const AvgBar = dynamic(() => import('@/components/Charts').then((m) => m.AvgBar), {
   ssr: false,
-  loading: () => <div aria-hidden className="h-[220px] w-full" />,
+  loading: () => (
+    <div aria-hidden className="h-[220px] w-full">
+      <BarChartSkeleton />
+    </div>
+  ),
 });
 
 const SentimentPie = dynamic(() => import('@/components/Charts').then((m) => m.SentimentPie), {
   ssr: false,
-  loading: () => <div aria-hidden className="h-[180px] w-full" />,
+  loading: () => (
+    <div aria-hidden className="h-[180px] w-full">
+      <SentimentChartSkeleton />
+    </div>
+  ),
 });
 
 export { AvgBar, SentimentPie };

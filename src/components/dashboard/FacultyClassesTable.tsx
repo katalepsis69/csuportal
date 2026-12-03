@@ -63,7 +63,7 @@ export function FacultyClassesTable({
           <thead>
             <tr className="border-b border-border bg-muted/40 text-muted-foreground uppercase tracking-wider text-[10px]">
               <th className="py-3 px-5 font-semibold">Subject Code &amp; Title</th>
-              <th className="py-3 px-4 font-semibold">Section</th>
+              <th className="py-3 px-4 font-semibold">Set</th>
               <th className="py-3 px-4 font-semibold">Join Code</th>
               <th className="py-3 px-4 font-semibold">Student Submissions</th>
               <th className="py-3 px-4 font-semibold">Class Rating</th>

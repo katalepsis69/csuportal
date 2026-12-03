@@ -88,6 +88,44 @@ export async function enrollSectionStudentsInClass(
 }
 
 /**
+ * Enrolls every section-assigned student into all classes scheduled for
+ * `semesterId`. Called when switching which semester is active so classes
+ * created ahead of time immediately appear on student dashboards.
+ */
+export async function enrollSectionStudentsForSemester(
+  client: SupabaseClient,
+  semesterId: string,
+): Promise<{ error: { message: string } | null }> {
+  const [classesRes, studentsRes] = await Promise.all([
+    client.from('section_subjects').select('id, section_id').eq('semester_id', semesterId),
+    client.from('profiles').select('id, section_id').eq('role', 'student').not('section_id', 'is', null),
+  ]);
+  const loadErr = classesRes.error ?? studentsRes.error;
+  if (loadErr) return { error: loadErr };
+
+  const studentsBySection = new Map<string, string[]>();
+  for (const s of studentsRes.data ?? []) {
+    if (!s.section_id) continue;
+    const list = studentsBySection.get(s.section_id) ?? [];
+    list.push(s.id);
+    studentsBySection.set(s.section_id, list);
+  }
+
+  const rows: { student_id: string; section_subject_id: string }[] = [];
+  for (const cls of classesRes.data ?? []) {
+    for (const studentId of studentsBySection.get(cls.section_id) ?? []) {
+      rows.push({ student_id: studentId, section_subject_id: cls.id });
+    }
+  }
+  if (rows.length === 0) return { error: null };
+
+  const { error: insertErr } = await client
+    .from('enrollments')
+    .upsert(rows, { onConflict: 'student_id,section_subject_id', ignoreDuplicates: true });
+  return { error: insertErr ?? null };
+}
+
+/**
  * Assigns any unassigned (section, subject) pairs in a program (matching
  * subject.year_level when present) to the given faculty member for the target
  * (or current) semester. Existing assignments are never overwritten.

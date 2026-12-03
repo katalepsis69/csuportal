@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { formatAuthRateLimitError, prepareStudentSignupWithAdmin } from '@/lib/auth-signup';
 import { isOwnedAvatarUrl } from '@/lib/avatar';
+import { formatNameLive } from '@/lib/format-name';
 import { enrollStudentInSectionClasses } from '@/lib/program-assignments';
 
 export async function signOut() {
@@ -170,7 +171,7 @@ export async function requestPasswordReset(
 
 /** Updates the signed-in user's own display name (only column granted under RLS 0009). */
 export async function updateDisplayName(fullName: string): Promise<{ ok: boolean; error?: string }> {
-  const trimmed = fullName.trim();
+  const trimmed = formatNameLive(fullName, true);
   if (!trimmed) return { ok: false, error: 'Enter your full name.' };
   if (trimmed.length > 120) return { ok: false, error: 'Name must be 120 characters or fewer.' };
 

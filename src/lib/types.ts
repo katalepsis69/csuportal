@@ -61,10 +61,44 @@ export type PerSubject = {
   avg_rating: number | null;
 };
 
+export type SentimentLabel = 'positive' | 'neutral' | 'negative';
+
 export type CommentRow = {
+  id?: string;
   comment: string;
-  label: 'positive' | 'neutral' | 'negative' | null;
+  label: SentimentLabel | null;
+  auto_label?: SentimentLabel | null;
+  reviewed_at?: string | null;
+  suggested_label?: SentimentLabel | null;
+  suggested_at?: string | null;
   at: string;
+};
+
+export type DeanCommentQueueRow = CommentRow & {
+  id: string;
+  subject_code: string;
+  subject_name: string;
+  section_name: string;
+  faculty_name: string;
+  semester_id: string;
+};
+
+export type SentimentLanguage = {
+  id: string;
+  name: string;
+  slug: string;
+};
+
+export type SentimentTerm = {
+  id: string;
+  language_id: string;
+  term: string;
+  polarity: SentimentLabel;
+};
+
+export type SentimentDictionary = {
+  languages: SentimentLanguage[];
+  terms: SentimentTerm[];
 };
 
 export type FacultyOverview = {

@@ -5,6 +5,7 @@ import { requireRole } from '@/lib/auth';
 import PdfDownloadButton from '@/components/PdfDownloadButton';
 import { DbNotice } from '@/components/DbNotice';
 import { ReportsFilterShell } from '@/components/ReportsFilterShell';
+import { SoftSelect } from '@/components/SoftSelect';
 import type { Semester } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -437,38 +438,45 @@ export default async function ReportsPage({
       <ReportsFilterShell>
         <div>
           <label className="label" htmlFor="rep-type">Report type</label>
-          <select id="rep-type" name="type" defaultValue={type} className="input min-h-11 w-52">
-            {TYPES.map((t) => (
-              <option key={t.key} value={t.key}>
-                {t.label}
-              </option>
-            ))}
-          </select>
+          <SoftSelect
+            id="rep-type"
+            name="type"
+            defaultValue={type}
+            autoSubmit
+            options={TYPES.map((t) => ({ value: t.key, label: t.label }))}
+            className="w-52"
+          />
         </div>
         {type !== 'trend' && (
           <div>
             <label className="label" htmlFor="rep-sem">Semester</label>
-            <select id="rep-sem" name="sem" defaultValue={sem ?? ''} className="input min-h-11 w-48">
-              <option value="">Current</option>
-              {sems.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.academic_year} {s.term}
-                </option>
-              ))}
-            </select>
+            <SoftSelect
+              id="rep-sem"
+              name="sem"
+              defaultValue={sem ?? ''}
+              autoSubmit
+              options={[
+                { value: '', label: 'Current' },
+                ...sems.map((s) => ({ value: s.id, label: `${s.academic_year} ${s.term}` })),
+              ]}
+              className="w-48"
+            />
           </div>
         )}
         {type === 'faculty_detailed' && (
           <div>
             <label className="label" htmlFor="rep-faculty">Faculty</label>
-            <select id="rep-faculty" name="faculty" defaultValue={facultyId ?? ''} className="input min-h-11 w-52">
-              <option value="">Select faculty</option>
-              {(faculty ?? []).map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.full_name}
-                </option>
-              ))}
-            </select>
+            <SoftSelect
+              id="rep-faculty"
+              name="faculty"
+              defaultValue={facultyId ?? ''}
+              autoSubmit
+              options={[
+                { value: '', label: 'Select faculty' },
+                ...(faculty ?? []).map((f) => ({ value: f.id, label: f.full_name })),
+              ]}
+              className="w-52"
+            />
           </div>
         )}
         <div>

@@ -4,6 +4,8 @@ import { requireRole } from '@/lib/auth';
 import PdfDownloadButton from '@/components/PdfDownloadButton';
 import { DbNotice } from '@/components/DbNotice';
 import { AvgBar, SentimentPie } from '@/components/Charts.client';
+import { CommentReviewCard } from '@/components/dashboard/CommentReviewCard';
+import { SoftSelect } from '@/components/SoftSelect';
 import type { FacultyOverview, Semester } from '@/lib/types';
 import {
   StaffScaffold,
@@ -123,23 +125,22 @@ export default async function FacultyPage({
       actionButton={
         <div className="flex flex-wrap items-center gap-2">
           <form method="get" className="flex items-center gap-1.5">
-            <select
+            <SoftSelect
               name="sem"
               aria-label="Select semester"
               defaultValue={semesterId ?? ''}
-              className="rounded-xl border border-border bg-card px-3 py-1.5 text-xs text-foreground focus:border-primary cursor-pointer min-h-[36px]"
-            >
-              <option value="">All semesters</option>
-              {semestersList.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.academic_year} {s.term}
-                  {s.is_current ? ' (current)' : ''}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: '', label: 'All semesters' },
+                ...semestersList.map((s) => ({
+                  value: s.id,
+                  label: `${s.academic_year} ${s.term}${s.is_current ? ' (current)' : ''}`,
+                })),
+              ]}
+              className="w-44 text-xs"
+            />
             <button
               type="submit"
-              className="rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors min-h-[36px]"
+              className="btn-outline min-h-11 px-3.5 py-2 text-xs"
             >
               Filter
             </button>
@@ -220,25 +221,9 @@ export default async function FacultyPage({
             <span className="text-[11px] text-muted-foreground">Identity-free by schema</span>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {(overview.comments ?? []).slice(0, 20).map((c, i) => (
-              <div
-                key={i}
-                className="rounded-xl border border-border bg-muted/40 p-4 text-xs text-foreground leading-relaxed"
-              >
-                <span
-                  className={`inline-block mb-2 px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase border ${
-                    c.label === 'positive'
-                      ? 'bg-positive/10 text-positive border-positive/20'
-                      : c.label === 'negative'
-                        ? 'bg-negative/10 text-negative border-negative/20'
-                        : 'bg-card text-muted-foreground border-border'
-                  }`}
-                >
-                  {c.label ?? 'neutral'}
-                </span>
-                <p>{c.comment}</p>
-              </div>
+              <CommentReviewCard key={c.id ?? i} comment={c} mode="faculty" />
             ))}
             {(overview.comments ?? []).length === 0 && (
               <p className="text-xs text-muted-foreground col-span-2 py-4 text-center">

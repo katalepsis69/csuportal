@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
-import type { Semester } from '@/lib/types';
+import type { Semester, SentimentDictionary, SentimentLanguage, SentimentTerm } from '@/lib/types';
 
 /**
  * One Supabase round trip from this region costs ~280ms while the tables hold
@@ -64,4 +64,27 @@ export async function getFacultyOptions(): Promise<{ data: FacultyOption[] | nul
     .order('full_name');
   if (error) return { data: null, error };
   return remember('faculty', { data: (data ?? []) as FacultyOption[], error: null });
+}
+
+/** Curated sentiment languages and terms (safe cross-user cache: public to authenticated). */
+export async function getSentimentDictionary(): Promise<{
+  data: SentimentDictionary | null;
+  error: { message: string } | null;
+}> {
+  const hit = fresh<{ data: SentimentDictionary | null; error: { message: string } | null }>('sentiment_dict');
+  if (hit) return hit;
+  const supabase = await createClient();
+  const [langsRes, termsRes] = await Promise.all([
+    supabase.from('sentiment_languages').select('id, name, slug').order('created_at'),
+    supabase.from('sentiment_terms').select('id, language_id, term, polarity').order('term'),
+  ]);
+  if (langsRes.error) return { data: null, error: langsRes.error };
+  if (termsRes.error) return { data: null, error: termsRes.error };
+  return remember('sentiment_dict', {
+    data: {
+      languages: (langsRes.data ?? []) as SentimentLanguage[],
+      terms: (termsRes.data ?? []) as SentimentTerm[],
+    },
+    error: null,
+  });
 }

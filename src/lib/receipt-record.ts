@@ -19,11 +19,19 @@ export type ReceiptRecord = {
  */
 const memo = new Map<string, ReceiptRecord>();
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HASH_RE = /^[0-9a-f]{12,64}$/i;
+
 export async function loadReceiptRecord(
-  id: string,
+  rawId: string,
 ): Promise<{ row: ReceiptRecord | null; error: { message: string } | null }> {
+  const id = rawId.trim().toLowerCase();
   const hit = memo.get(id);
   if (hit) return { row: hit, error: null };
+
+  if (!UUID_RE.test(id) && !HASH_RE.test(id)) {
+    return { row: null, error: null };
+  }
 
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -31,10 +39,15 @@ export async function loadReceiptRecord(
     { auth: { persistSession: false, autoRefreshToken: false } },
   );
 
-  const { data, error } = await supabase.rpc('rpc_receipt_for', { p_evaluation_id: id });
+  const { data, error } = UUID_RE.test(id)
+    ? await supabase.rpc('rpc_receipt_for', { p_evaluation_id: id })
+    : await supabase.rpc('rpc_receipt_by_code', { p_code: id });
   if (error) return { row: null, error };
 
   const row = data as ReceiptRecord | null;
-  if (row?.evaluation_id) memo.set(id, row);
+  if (row?.evaluation_id) {
+    memo.set(id, row);
+    if (id !== row.evaluation_id) memo.set(row.evaluation_id.toLowerCase(), row);
+  }
   return { row, error: null };
 }

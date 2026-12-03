@@ -143,4 +143,11 @@ test('blind faculty auto-assign is removed and Scope 1 + catalog edits are wired
 
   const widgets = read('src/components/StudentDashboardWidgets.tsx');
   assert.ok(widgets.includes('joinClassByCode'), 'StudentDashboardWidgets must expose join-by-code control');
+
+  const evalActions = read('src/lib/actions/evaluation.ts');
+  assert.ok(
+    evalActions.includes("res?.error === 'forbidden'") &&
+      evalActions.includes('Only student accounts can join with a code'),
+    'joinClassByCode must explain role mismatch clearly instead of a generic failure message',
+  );
 });

@@ -32,3 +32,17 @@ test('lexicon: abstains on no signal', async () => {
   assert.equal(await classifyComment('ok'), null);
   assert.equal(await classifyComment(''), null);
 });
+
+test('lexicon: custom dictionary adds custom language words & phrases dynamically', async () => {
+  const customDict = {
+    languages: [{ id: 'l1', name: 'Maguindanaon', slug: 'maguindanaon' }],
+    terms: [
+      { id: 't1', language_id: 'l1', term: 'mapia', polarity: 'positive' },
+      { id: 't2', language_id: 'l1', term: 'marata', polarity: 'negative' },
+      { id: 't3', language_id: 'l1', term: 'sakto lang', polarity: 'neutral' },
+    ],
+  };
+  assert.equal((await classifyComment('Mapia su turo nin', customDict))?.label, 'positive');
+  assert.equal((await classifyComment('Marata su ugali', customDict))?.label, 'negative');
+  assert.equal((await classifyComment('Sakto lang', customDict))?.label, 'neutral');
+});

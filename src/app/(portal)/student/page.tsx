@@ -80,8 +80,9 @@ export default async function StudentPage({
   const opensLabel = formatScheduleDate(semester?.opens_at ?? null);
   const closesLabel = formatScheduleDate(semester?.closes_at ?? null);
   const window = semester ? daysLeft(semester.closes_at) : null;
-  const semesterText = semester
-    ? `${semester.academic_year} · ${semester.term} semester${
+  const semesterLabel = semester ? `${semester.academic_year} · ${semester.term} semester` : null;
+  const semesterText = semesterLabel
+    ? `${semesterLabel}${
         open ? (window ? ` · open, ${window}` : ' · open') : ' · evaluation period closed'
       }`
     : 'No active semester on record';
@@ -340,6 +341,7 @@ export default async function StudentPage({
 
       <StudentPortalTabs
         initialView={activeView}
+        semesterLabel={semesterLabel}
         semesterText={semesterText}
         open={open}
         hasSemester={Boolean(semester)}
