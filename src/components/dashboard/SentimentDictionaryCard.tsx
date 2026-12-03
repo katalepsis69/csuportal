@@ -248,20 +248,22 @@ export function SentimentDictionaryCard({
           </div>
         </div>
 
-        {dictStatus && (
-          <p
-            role="status"
-            className={`text-xs font-medium ${
-              dictStatus.tone === 'err' || dictStatus.tone === 'negative'
-                ? 'text-negative'
-                : dictStatus.tone === 'positive'
-                  ? 'text-positive'
-                  : 'text-foreground'
-            }`}
-          >
-            {dictStatus.text}
-          </p>
-        )}
+        <div className="min-h-5 flex items-center">
+          {dictStatus && (
+            <p
+              role="status"
+              className={`text-xs font-medium ${
+                dictStatus.tone === 'err' || dictStatus.tone === 'negative'
+                  ? 'text-red-700'
+                  : dictStatus.tone === 'positive'
+                    ? 'text-positive'
+                    : 'text-foreground'
+              }`}
+            >
+              {dictStatus.text}
+            </p>
+          )}
+        </div>
 
         {/* Three side-by-side boxes: Positive / Neutral / Negative */}
         {activeLang ? (
@@ -306,7 +308,7 @@ export function SentimentDictionaryCard({
                     </button>
                   </form>
 
-                  <div className="max-h-72 overflow-y-auto pr-2 flex flex-wrap gap-1.5 content-start">
+                  <div className="h-60 sm:h-72 overflow-y-auto pr-2 flex flex-wrap gap-1.5 content-start">
                     {boxTerms.map((t) => (
                       <span
                         key={t.id}

@@ -119,7 +119,7 @@ export function SoftSelect({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === 'Tab') {
         setOpen(false);
-        if (e.key === 'Escape') triggerRef.current?.focus();
+        if (e.key === 'Escape') triggerRef.current?.focus({ preventScroll: true });
       }
     };
     const onScroll = (e: Event) => {
@@ -151,7 +151,7 @@ export function SoftSelect({
     if (!isControlled) setUncontrolled(opt.value);
     setOpen(false);
     onValueChange?.(opt.value);
-    triggerRef.current?.focus();
+    triggerRef.current?.focus({ preventScroll: true });
     if (autoSubmit) {
       requestAnimationFrame(() => {
         hiddenInputRef.current?.form?.requestSubmit();

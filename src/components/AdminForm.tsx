@@ -38,12 +38,12 @@ export function AdminForm({
       <form ref={formRef} action={formAction} className={className}>
         {children}
         {state?.error && (
-          <p role="alert" className="text-sm text-destructive sm:col-span-full">
+          <p role="alert" className="w-full basis-full text-sm text-destructive sm:col-span-full">
             {state.error}
           </p>
         )}
         {state?.ok && showSuccess && !pending && (
-          <p role="status" className="text-xs font-medium text-positive sm:col-span-full">
+          <p role="status" className="w-full basis-full text-xs font-medium text-positive sm:col-span-full">
             {state.message ?? 'Saved.'}
           </p>
         )}

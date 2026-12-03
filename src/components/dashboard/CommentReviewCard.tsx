@@ -85,6 +85,7 @@ export function CommentReviewCard({
   // Multi-word sticky queue state (Dean mode)
   const [stagedItems, setStagedItems] = useState<StagedWordItem[]>([]);
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [clickedWord, setClickedWord] = useState<{ segIdx: number; term: string } | null>(null);
   const [stickyPolarity, setStickyPolarity] = useState<SentimentLabel>(comment.label ?? 'negative');
   const [stickyLangId, setStickyLangId] = useState<string>('');
   const [feedback, setFeedback] = useState<{ tone: SentimentLabel; text: string } | null>(null);
@@ -190,8 +191,9 @@ export function CommentReviewCard({
     }
 
     const existingStaged =
-      stagedBySegIdx.get(segIdx) ??
-      stagedItems.find((item) => item.term.trim().toLowerCase() === seg.normalized);
+      stagedItems.find((item) => item.term.trim().toLowerCase() === seg.normalized) ??
+      stagedBySegIdx.get(segIdx);
+    setClickedWord({ segIdx, term: seg.normalized });
     if (existingStaged) {
       setActiveKey(existingStaged.key);
       return;
@@ -203,7 +205,7 @@ export function CommentReviewCard({
     const nextLangId = known?.languageId ?? effectiveStickyLangId;
     const initialTerm = known?.term ?? seg.normalized;
     const initialSpan = Math.max(1, initialTerm.trim().split(/\s+/).length);
-    const key = `${segIdx}`;
+    const key = `${segIdx}:${initialTerm}`;
     setStagedItems((prev) => [
       ...prev,
       {
@@ -218,6 +220,40 @@ export function CommentReviewCard({
     setActiveKey(key);
     setStickyPolarity(nextPolarity);
     setStickyLangId(nextLangId);
+  };
+
+  const canTagClickedAlone = Boolean(
+    activeItem &&
+      clickedWord &&
+      activeItem.term.trim().toLowerCase() !== clickedWord.term &&
+      !stagedItems.some((item) => item.term.trim().toLowerCase() === clickedWord.term),
+  );
+
+  const stageClickedWordAlone = () => {
+    if (!activeItem || !clickedWord) return;
+    const singleKnown = knownTermMap.get(clickedWord.term);
+    const nextPolarity = singleKnown?.polarity ?? stickyPolarity;
+    const nextLangId = singleKnown?.languageId ?? effectiveStickyLangId;
+    const singleItem: StagedWordItem = {
+      key: `${clickedWord.segIdx}:${clickedWord.term}`,
+      segIdx: clickedWord.segIdx,
+      spanCount: 1,
+      term: clickedWord.term,
+      polarity: nextPolarity,
+      languageId: nextLangId,
+    };
+    const activeKnown = knownTermMap.get(activeItem.term.trim().toLowerCase());
+    const activeIsUneditedSavedPhrase = Boolean(
+      stagedItems.length === 1 &&
+        activeKnown &&
+        activeKnown.polarity === activeItem.polarity &&
+        activeKnown.languageId === activeItem.languageId,
+    );
+    setStagedItems((prev) => (activeIsUneditedSavedPhrase ? [singleItem] : [...prev, singleItem]));
+    setActiveKey(singleItem.key);
+    setStickyPolarity(nextPolarity);
+    setStickyLangId(nextLangId);
+    setClickedWord(null);
   };
 
   const updateActiveItem = (
@@ -370,6 +406,7 @@ export function CommentReviewCard({
             : `Saved ${snapshot.length} words to sentiment dictionary.`;
         setStagedItems([]);
         setActiveKey(null);
+        setClickedWord(null);
         setFeedback({ tone: feedbackTone, text: summary });
         for (const s of snapshot) onTermAdded?.(s.languageId, s.term, s.polarity);
         router.refresh();
@@ -469,6 +506,7 @@ export function CommentReviewCard({
       {mode === 'dean' && activeItem && dictionary && (
         <form
           onSubmit={handleSaveBatch}
+          data-staging-form="true"
           className="@container rounded-xl border border-border bg-muted/50 p-3.5 space-y-3"
         >
           <div className="flex flex-col gap-2 @md:flex-row @md:items-center @md:justify-between">
@@ -476,6 +514,15 @@ export function CommentReviewCard({
               Add word or phrase to sentiment dictionary ({stagedItems.length} queued)
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
+              {canTagClickedAlone && clickedWord && (
+                <button
+                  type="button"
+                  onClick={stageClickedWordAlone}
+                  className="inline-flex min-h-11 sm:min-h-9 items-center rounded-lg border border-border bg-card px-2.5 text-[11px] font-semibold text-foreground hover:bg-muted transition-colors"
+                >
+                  Tag &ldquo;{clickedWord.term}&rdquo; alone
+                </button>
+              )}
               {stagedItems.length >= 2 && joinedStagedPreview && (
                 <button
                   type="button"
@@ -514,6 +561,7 @@ export function CommentReviewCard({
                 onClick={() => {
                   setStagedItems([]);
                   setActiveKey(null);
+                  setClickedWord(null);
                 }}
                 className="inline-flex min-h-11 sm:min-h-9 items-center rounded-lg border border-border bg-card px-2.5 text-[11px] font-medium text-zinc-600 hover:bg-muted hover:text-foreground transition-colors"
               >
@@ -587,33 +635,38 @@ export function CommentReviewCard({
             </div>
           </div>
 
-          <div className="flex flex-col gap-2.5 @md:flex-row @md:items-center @md:justify-between">
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Word polarity">
-              {(['positive', 'neutral', 'negative'] as const).map((pol) => {
-                const active = activeItem.polarity === pol;
-                return (
-                  <button
-                    key={pol}
-                    type="button"
-                    onClick={() => updateActiveItem({ polarity: pol })}
-                    className={`min-h-11 rounded-lg px-3 text-xs font-semibold border transition-colors ${
-                      active
-                        ? pol === 'positive'
-                          ? 'bg-positive text-white border-positive'
-                          : pol === 'negative'
-                            ? 'bg-negative text-white border-negative'
-                            : 'bg-foreground text-white border-foreground'
-                        : pol === 'positive'
-                          ? 'bg-card text-positive border-tint-sage-border hover:bg-tint-sage'
-                          : pol === 'negative'
-                            ? 'bg-card text-red-700 border-red-200 hover:bg-red-50'
-                            : 'bg-card text-foreground border-border hover:bg-muted'
-                    }`}
-                  >
-                    {BOX_LABEL_TEXT[pol]}
-                  </button>
-                );
-              })}
+          <div className="flex flex-col gap-2.5 @md:flex-row @md:items-end @md:justify-between">
+            <div className="space-y-1">
+              <span className="block text-[11px] font-semibold uppercase tracking-wide text-zinc-600">
+                Word polarity
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Word polarity">
+                {(['positive', 'neutral', 'negative'] as const).map((pol) => {
+                  const active = activeItem.polarity === pol;
+                  return (
+                    <button
+                      key={pol}
+                      type="button"
+                      onClick={() => updateActiveItem({ polarity: pol })}
+                      className={`min-h-11 rounded-lg px-3 text-xs font-semibold border transition-colors ${
+                        active
+                          ? pol === 'positive'
+                            ? 'bg-positive text-white border-positive'
+                            : pol === 'negative'
+                              ? 'bg-negative text-white border-negative'
+                              : 'bg-foreground text-white border-foreground'
+                          : pol === 'positive'
+                            ? 'bg-card text-positive border-tint-sage-border hover:bg-tint-sage'
+                            : pol === 'negative'
+                              ? 'bg-card text-red-700 border-red-200 hover:bg-red-50'
+                              : 'bg-card text-foreground border-border hover:bg-muted'
+                      }`}
+                    >
+                      {BOX_LABEL_TEXT[pol]}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
             <button type="submit" disabled={isPending} className="btn min-h-11 w-full @md:w-auto inline-flex items-center justify-center gap-1.5">
               <ButtonContent busy={isPending && pendingAction === 'save'} busyLabel="Saving…">
@@ -633,8 +686,12 @@ export function CommentReviewCard({
 
       {/* Action footer */}
       {comment.id && mode === 'dean' && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Verify comment sentiment">
+        <div className="flex flex-wrap items-end justify-between gap-2 pt-2 border-t border-border">
+          <div className="space-y-1">
+            <span className="block text-[11px] font-semibold uppercase tracking-wide text-zinc-600">
+              Comment verdict
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Verify comment sentiment">
             {(['positive', 'neutral', 'negative'] as const).map((pol) => {
               const active = currentLabel === pol;
               const activeBtn =
@@ -665,11 +722,20 @@ export function CommentReviewCard({
                 </button>
               );
             })}
+            </div>
           </div>
-          {dictionary && dictionary.languages.length > 0 && !activeItem && (
-            <span className="text-[11px] text-muted-foreground">
-              Click words above to tag terms for the dictionary
-            </span>
+          {feedback ? (
+            <p role="status" className={`text-xs font-medium ${toneTextClass(feedback.tone)}`}>
+              {feedback.text}
+            </p>
+          ) : (
+            dictionary &&
+            dictionary.languages.length > 0 &&
+            !activeItem && (
+              <span className="text-[11px] text-muted-foreground">
+                Click words above to tag terms for the dictionary
+              </span>
+            )
           )}
         </div>
       )}
@@ -714,13 +780,12 @@ export function CommentReviewCard({
               </button>
             </div>
           )}
+          {feedback && (
+            <p role="status" className={`text-xs font-medium ${toneTextClass(feedback.tone)}`}>
+              {feedback.text}
+            </p>
+          )}
         </div>
-      )}
-
-      {feedback && (
-        <p role="status" className={`text-xs font-medium ${toneTextClass(feedback.tone)}`}>
-          {feedback.text}
-        </p>
       )}
     </div>
   );

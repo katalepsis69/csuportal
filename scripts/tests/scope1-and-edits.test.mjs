@@ -228,8 +228,12 @@ test('UI regressions: phrase joining, enrollment filter sync, and 5s submitted b
 test('sentiment review UI regressions: container-query form, min-w-0 inputs, and 44px drawer close', () => {
   const reviewCard = read('src/components/dashboard/CommentReviewCard.tsx');
   assert.ok(
-    reviewCard.includes('@container') && reviewCard.includes('@md:grid-cols-2'),
-    'CommentReviewCard staging form must use container queries so narrow drawers stack cleanly',
+    reviewCard.includes('@container') &&
+      reviewCard.includes('@md:grid-cols-2') &&
+      reviewCard.includes('Word polarity') &&
+      reviewCard.includes('Comment verdict') &&
+      reviewCard.includes('stageClickedWordAlone'),
+    'CommentReviewCard staging form must use container queries, label Word polarity vs Comment verdict, and allow tagging a single word inside a phrase',
   );
 
   const dictCard = read('src/components/dashboard/SentimentDictionaryCard.tsx');
@@ -272,5 +276,13 @@ test('reports consolidation and admin catalog table filters/scroll bounds', () =
   );
 
   const enroll = read('src/components/dashboard/AdminEnrollPanel.tsx');
-  assert.ok(enroll.includes('max-h-[460px]'), 'Enrollments table must cap vertical height');
+  assert.ok(enroll.includes('h-[420px]') || enroll.includes('max-h-[460px]'), 'Enrollments table must cap vertical height');
+});
+
+test('layout stability guards: scrollbar-gutter, soft filter navigation, and preventScroll focus', () => {
+  assert.ok(read('src/app/globals.css').includes('scrollbar-gutter: stable'), 'html must reserve scrollbar-gutter');
+  assert.ok(read('src/components/SoftSelect.tsx').includes('preventScroll: true'), 'SoftSelect focus restore must pass preventScroll: true');
+  assert.ok(read('src/components/ReportsFilterShell.tsx').includes('scroll: false'), 'ReportsFilterShell must preserve scroll on filter change');
+  assert.ok(read('src/components/PortalAutoRefresh.tsx').includes('[role="listbox"]'), 'PortalAutoRefresh must pause while SoftSelect listbox is open');
+  assert.ok(read('src/components/AdminForm.tsx').includes('basis-full'), 'AdminForm status messages must span full flex row');
 });

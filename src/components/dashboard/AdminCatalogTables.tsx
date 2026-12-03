@@ -235,7 +235,7 @@ export function AdminSectionsPanel({ sections, programs }: { sections: SectionRo
     <div className="card space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-sm font-semibold text-foreground">
+          <h2 className="text-sm font-semibold text-foreground tabular-nums">
             Sets ({filtered.length}
             {filtered.length !== sections.length ? ` of ${sections.length}` : ''})
           </h2>
@@ -243,7 +243,7 @@ export function AdminSectionsPanel({ sections, programs }: { sections: SectionRo
             Filter by degree program or year level to manage sets quickly.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <SoftSelect
             aria-label="Filter sets by program"
             value={programId}
@@ -270,14 +270,14 @@ export function AdminSectionsPanel({ sections, programs }: { sections: SectionRo
         </div>
       </div>
 
-      <div className="max-h-[460px] overflow-auto">
+      <div className={`${sections.length > 8 ? 'h-[420px]' : 'max-h-[460px]'} overflow-auto`}>
         <table className="table">
           <thead className="sticky top-0 z-10 bg-card">
             <tr className="border-b border-subtle">
-              <th className="th">Program</th>
-              <th className="th">Year</th>
-              <th className="th">Set</th>
-              <th className="th">Actions</th>
+              <th className="th w-40">Program</th>
+              <th className="th w-24">Year</th>
+              <th className="th w-28">Set</th>
+              <th className="th w-44">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -385,7 +385,7 @@ export function AdminSubjectsPanel({ subjects, programs }: { subjects: SubjectRo
     <div className="card space-y-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h2 className="text-sm font-semibold text-foreground">
+          <h2 className="text-sm font-semibold text-foreground tabular-nums">
             Subjects ({filtered.length}
             {filtered.length !== subjects.length ? ` of ${subjects.length}` : ''})
           </h2>
@@ -393,7 +393,7 @@ export function AdminSubjectsPanel({ subjects, programs }: { subjects: SubjectRo
             Search by code or title, or filter by program and year level.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <div className="relative flex-1 sm:flex-none">
             <IconSearchLine className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <input
@@ -432,15 +432,15 @@ export function AdminSubjectsPanel({ subjects, programs }: { subjects: SubjectRo
         </div>
       </div>
 
-      <div className="max-h-[460px] overflow-auto">
+      <div className={`${subjects.length > 8 ? 'h-[420px]' : 'max-h-[460px]'} overflow-auto`}>
         <table className="table">
           <thead className="sticky top-0 z-10 bg-card">
             <tr className="border-b border-subtle">
-              <th className="th">Code</th>
-              <th className="th">Program</th>
-              <th className="th">Year</th>
+              <th className="th w-28">Code</th>
+              <th className="th w-32">Program</th>
+              <th className="th w-24">Year</th>
               <th className="th">Name</th>
-              <th className="th">Actions</th>
+              <th className="th w-44">Actions</th>
             </tr>
           </thead>
           <tbody>

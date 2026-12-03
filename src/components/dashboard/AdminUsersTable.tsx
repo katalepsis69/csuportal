@@ -99,7 +99,7 @@ function RoleControl({
   const dirty = selected !== initialSelected;
 
   return (
-    <form action={formAction} className="flex flex-wrap items-center gap-2">
+    <form action={formAction} className="flex min-w-[196px] flex-wrap items-center gap-2">
       <input type="hidden" name="id" value={userId} />
       <SoftSelect
         name="role"
@@ -589,16 +589,16 @@ export function AdminUsersTable({
         </div>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className={`${users.length > 8 ? 'max-h-[540px]' : ''} overflow-auto`}>
         <table className="w-full text-left text-xs">
-          <thead>
+          <thead className="sticky top-0 z-10 bg-card">
             <tr className="border-b border-border bg-muted/40 text-muted-foreground uppercase tracking-wider text-[10px]">
               <th className="py-3 px-5 font-semibold">Member</th>
               <th className="py-3 px-4 font-semibold">Identifier</th>
-              <th className="py-3 px-4 font-semibold">Role</th>
-              <th className="py-3 px-4 font-semibold">Change role</th>
-              <th className="py-3 px-4 font-semibold">Created</th>
-              <th className="py-3 px-5 font-semibold text-right">Actions</th>
+              <th className="py-3 px-4 font-semibold w-24">Role</th>
+              <th className="py-3 px-4 font-semibold min-w-[210px]">Change role</th>
+              <th className="py-3 px-4 font-semibold w-28">Created</th>
+              <th className="py-3 px-5 font-semibold text-right min-w-[176px]">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">

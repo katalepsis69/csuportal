@@ -369,15 +369,15 @@ export function AdminEnrollPanel({
           </div>
         </div>
 
-        <div className="max-h-[460px] overflow-auto">
+        <div className={`${enrollments.length > 8 ? 'h-[420px]' : 'max-h-[460px]'} overflow-auto`}>
           <table className="table">
             <thead className="sticky top-0 z-10 bg-card">
               <tr className="border-b border-subtle">
                 <th className="th">Student</th>
-                <th className="th">Semester</th>
+                <th className="th w-48">Semester</th>
                 <th className="th">Class</th>
-                <th className="th">Faculty</th>
-                <th className="th">Actions</th>
+                <th className="th w-40">Faculty</th>
+                <th className="th w-28">Actions</th>
               </tr>
             </thead>
             <tbody>

@@ -8,7 +8,9 @@ const POLL_INTERVAL_MS = 15_000;
 
 function isBusyInForm(): boolean {
   if (typeof document === 'undefined') return false;
-  if (document.querySelector('[role="dialog"]')) return true;
+  if (document.querySelector('[role="dialog"], [role="listbox"], [aria-expanded="true"], [data-staging-form="true"], tbody form')) {
+    return true;
+  }
   const tag = document.activeElement?.tagName ?? '';
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 }

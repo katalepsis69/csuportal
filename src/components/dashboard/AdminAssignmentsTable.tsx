@@ -435,7 +435,7 @@ export function AdminAssignmentsTable({
     <div className="card space-y-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h2 className="text-sm font-semibold text-foreground">
+          <h2 className="text-sm font-semibold text-foreground tabular-nums">
             Class assignments ({filtered.length}
             {filtered.length !== assignments.length ? ` of ${assignments.length}` : ''})
           </h2>
@@ -443,7 +443,7 @@ export function AdminAssignmentsTable({
             Filter by semester status, program, or search by subject, faculty, set, or join code.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <div className="relative flex-1 sm:flex-none">
             <IconSearchLine className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <input
@@ -495,16 +495,16 @@ export function AdminAssignmentsTable({
         </div>
       </div>
 
-      <div className="max-h-[460px] overflow-auto">
+      <div className={`${assignments.length > 8 ? 'h-[420px]' : 'max-h-[460px]'} overflow-auto`}>
         <table className="table">
           <thead className="sticky top-0 z-10 bg-card">
             <tr className="border-b border-subtle">
-              <th className="th">Semester</th>
-              <th className="th">Set</th>
+              <th className="th w-36">Semester</th>
+              <th className="th w-28">Set</th>
               <th className="th">Subject</th>
-              <th className="th">Faculty</th>
-              <th className="th">Join code</th>
-              <th className="th">Actions</th>
+              <th className="th w-40">Faculty</th>
+              <th className="th w-28">Join code</th>
+              <th className="th w-44">Actions</th>
             </tr>
           </thead>
           <tbody>
