@@ -117,18 +117,14 @@ export function AuthCard({
     : availableSectionNames[0];
 
   // Signup expects 7 digits (2-digit year + 5 digits, e.g. 2312345).
-  // Login & forgot also accept email or legacy YYYY-XXXX demo IDs without auto-inserting dashes.
+  // Login & forgot accept Student ID, legacy YYYY-XXXX IDs, or email address freely.
   function handleStudentIdChange(e: React.ChangeEvent<HTMLInputElement>) {
     const val = e.target.value;
     if (mode === 'signup') {
       setStudentId(val.replace(/\D/g, '').slice(0, 7));
       return;
     }
-    if (val.includes('@')) {
-      setStudentId(val);
-      return;
-    }
-    setStudentId(val.replace(/[^0-9-]/g, '').slice(0, 9));
+    setStudentId(val.trimStart());
   }
 
   function markTouched(field: string) {
@@ -149,7 +145,7 @@ export function AuthCard({
 
   const isStudentIdValid =
     mode === 'login' || mode === 'forgot'
-      ? studentId.trim().includes('@') ||
+      ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(studentId.trim()) ||
         /^\d{7}$/.test(studentId.trim()) ||
         /^\d{4}-\d{4}$/.test(studentId.trim())
       : /^\d{7}$/.test(studentId.trim());
@@ -185,7 +181,7 @@ export function AuthCard({
           return;
         }
       } else if (mode === 'forgot') {
-        const resetRes = await requestPasswordReset(verifiedEmail);
+        const resetRes = await requestPasswordReset(verifiedEmail, portal);
         if (!resetRes.ok) {
           if (resetRes.error && isRateLimitError(resetRes.error)) {
             setResendCooldown(parseCooldownSeconds(resetRes.error, 60));
@@ -370,7 +366,7 @@ export function AuthCard({
             return;
           }
 
-          const resetRes = await requestPasswordReset(identifier);
+          const resetRes = await requestPasswordReset(identifier, portal);
           if (!resetRes.ok || !resetRes.email) {
             if (resetRes.error && isRateLimitError(resetRes.error)) {
               setResendCooldown(parseCooldownSeconds(resetRes.error, 60));
@@ -427,7 +423,12 @@ export function AuthCard({
 
       if (portal === 'student') {
         if (!studentId.trim()) {
-          setError('Enter your Student ID.');
+          setError('Enter your Student ID or email.');
+          setBusy(false);
+          return;
+        }
+        if (!isStudentIdValid) {
+          setError('Enter your 7-digit Student ID (e.g. 2312345) or a valid email address.');
           setBusy(false);
           return;
         }
@@ -439,11 +440,11 @@ export function AuthCard({
 
         const resolvedEmail = await resolveLoginEmail(studentId);
         if (!resolvedEmail) {
-          setError('No account matches that Student ID. Create an account first or contact the office.');
+          setError('No student account matches that Student ID. Create an account first or contact the office.');
           setBusy(false);
           return;
         }
-        const { error: signInErr } = await supabase.auth.signInWithPassword({
+        const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({
           email: resolvedEmail,
           password,
         });
@@ -451,13 +452,27 @@ export function AuthCard({
         if (signInErr) {
           setError(
             signInErr.message === 'Invalid login credentials'
-              ? 'Invalid Student ID or password.'
+              ? 'Invalid Student ID, email, or password.'
               : signInErr.message.includes('Email not confirmed')
               ? 'Your email is not verified yet. Open Create account with this Student ID to enter your code.'
               : signInErr.message,
           );
           setBusy(false);
           return;
+        }
+
+        if (signInData.user) {
+          const { data: prof } = await supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', signInData.user.id)
+            .maybeSingle();
+          if (prof && prof.role !== 'student') {
+            await supabase.auth.signOut();
+            setError('This is a Faculty & Staff account. Switch to the Faculty & Staff tab to sign in.');
+            setBusy(false);
+            return;
+          }
         }
       } else {
         if (!staffEmail.trim()) {
@@ -471,8 +486,8 @@ export function AuthCard({
           return;
         }
 
-        const { error: signInErr } = await supabase.auth.signInWithPassword({
-          email: staffEmail.trim(),
+        const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({
+          email: staffEmail.trim().toLowerCase(),
           password,
         });
 
@@ -484,6 +499,20 @@ export function AuthCard({
           );
           setBusy(false);
           return;
+        }
+
+        if (signInData.user) {
+          const { data: prof } = await supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', signInData.user.id)
+            .maybeSingle();
+          if (!prof || prof.role === 'student') {
+            await supabase.auth.signOut();
+            setError('This is a Student account. Switch to the Student tab to sign in.');
+            setBusy(false);
+            return;
+          }
         }
       }
 
@@ -518,7 +547,7 @@ export function AuthCard({
         ? forgotStep === 1
           ? 'Enter your Student ID or email to receive a 6-digit reset code.'
           : 'Enter the 6-digit code from your email and choose a new password.'
-        : 'Sign in with your Student ID to evaluate your instructors.'
+        : 'Sign in with your Student ID or email to evaluate your instructors.'
       : mode === 'forgot'
       ? forgotStep === 1
         ? 'Enter your email to receive a 6-digit reset code.'
@@ -568,18 +597,18 @@ export function AuthCard({
         {portal === 'student' && (mode === 'login' || (mode === 'forgot' && forgotStep === 1)) && (
           <div>
             <label className="label" htmlFor="studentIdInput">
-              {mode === 'forgot' ? 'Student ID or Email' : 'Student ID'}{' '}
+              Student ID or Email{' '}
               <span className="text-negative" aria-hidden="true">*</span>
             </label>
             <input
               id="studentIdInput"
               type="text"
-              className={`input tabular-nums ${
+              className={`input ${
                 touched.studentId && !isStudentIdValid
                   ? 'border-negative focus:border-negative focus:ring-negative/25'
                   : ''
               }`}
-              placeholder={mode === 'forgot' ? 'e.g. 2312345 or name@gmail.com' : 'e.g. 2312345'}
+              placeholder="e.g. 2312345 or student@gmail.com"
               value={studentId}
               onChange={handleStudentIdChange}
               onBlur={() => markTouched('studentId')}
@@ -592,9 +621,7 @@ export function AuthCard({
             />
             {touched.studentId && !isStudentIdValid && (
               <p id="student-id-error" className="mt-1.5 text-xs text-negative">
-                {mode === 'forgot'
-                  ? 'Enter your 7-digit Student ID (e.g. 2312345) or email address.'
-                  : 'Enter your 7-digit Student ID (e.g. 2312345).'}
+                Enter your 7-digit Student ID (e.g. 2312345) or email address.
               </p>
             )}
           </div>

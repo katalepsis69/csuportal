@@ -137,6 +137,17 @@ export async function prepareStudentSignupWithAdmin(
     if (profileByStudent?.id === authByEmail.id) {
       return { ok: false, error: 'This Student ID is already registered. Please sign in.' };
     }
+    const { data: emailProfile } = await admin
+      .from('profiles')
+      .select('role')
+      .eq('id', authByEmail.id)
+      .maybeSingle();
+    if (emailProfile && emailProfile.role !== 'student') {
+      return {
+        ok: false,
+        error: 'This email is registered to a Faculty & Staff account and cannot be used for student signup.',
+      };
+    }
     return {
       ok: false,
       error: 'An account with this email already exists. Please sign in or reset your password.',

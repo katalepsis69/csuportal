@@ -57,7 +57,7 @@ export function SentimentDictionaryCard({
     neutral: '',
     negative: '',
   });
-  const [dictStatus, setDictStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [dictStatus, setDictStatus] = useState<{ tone: 'positive' | 'neutral' | 'negative' | 'err'; text: string } | null>(null);
   const [queueFilter, setQueueFilter] = useState<'all' | 'flagged' | 'unreviewed'>('all');
 
   const languages = initialDictionary.languages;
@@ -115,11 +115,11 @@ export function SentimentDictionaryCard({
     startTransition(async () => {
       const res = await addSentimentLanguage(clean);
       if (res.error) {
-        setDictStatus({ kind: 'err', text: res.error });
+        setDictStatus({ tone: 'err', text: res.error });
         return;
       }
       setNewLangName('');
-      setDictStatus({ kind: 'ok', text: `${clean} language section added.` });
+      setDictStatus({ tone: 'neutral', text: `${clean} language section added.` });
       router.refresh();
     });
   };
@@ -137,11 +137,11 @@ export function SentimentDictionaryCard({
         polarity,
       });
       if (res.error) {
-        setDictStatus({ kind: 'err', text: res.error });
+        setDictStatus({ tone: 'err', text: res.error });
         return;
       }
       setDraftTerm((prev) => ({ ...prev, [polarity]: '' }));
-      setDictStatus({ kind: 'ok', text: `Added "${clean}" to ${activeLang.name} (${polarity}).` });
+      setDictStatus({ tone: polarity, text: `Added "${clean}" to ${activeLang.name} (${polarity}).` });
       router.refresh();
     });
   };
@@ -152,11 +152,11 @@ export function SentimentDictionaryCard({
     startTransition(async () => {
       const res = await deleteSentimentTerm(termRow.id);
       if (res.error) {
-        setDictStatus({ kind: 'err', text: res.error });
+        setDictStatus({ tone: 'err', text: res.error });
         return;
       }
       setRemovedIds((prev) => new Set(prev).add(termRow.id));
-      setDictStatus({ kind: 'ok', text: `Removed "${termRow.term}".` });
+      setDictStatus({ tone: termRow.polarity, text: `Removed "${termRow.term}".` });
       router.refresh();
     });
   };
@@ -235,7 +235,11 @@ export function SentimentDictionaryCard({
           <p
             role="status"
             className={`text-xs font-medium ${
-              dictStatus.kind === 'err' ? 'text-negative' : 'text-positive'
+              dictStatus.tone === 'err' || dictStatus.tone === 'negative'
+                ? 'text-negative'
+                : dictStatus.tone === 'positive'
+                  ? 'text-positive'
+                  : 'text-foreground'
             }`}
           >
             {dictStatus.text}

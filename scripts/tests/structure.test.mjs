@@ -371,14 +371,23 @@ test('dead-end and UI regression guards: views, Escape, empty semesters, wrappin
   assert.ok(
     reviewCard.includes('splitCommentSegments') &&
       reviewCard.includes('Add word or phrase to sentiment dictionary') &&
+      reviewCard.includes('saveSentimentTermsBatch') &&
+      reviewCard.includes('toneTextClass') &&
       reviewCard.includes('suggestCommentSentiment') &&
       reviewCard.includes('reviewCommentSentiment'),
-    'CommentReviewCard must support click-a-word dictionary additions, Dean label verification, and Faculty suggestions',
+    'CommentReviewCard must support batch click-a-word dictionary additions, polarity colorization, Dean label verification, and Faculty suggestions',
   );
   assert.ok(
     sentimentActions.includes("requireRole('faculty')") &&
       sentimentActions.includes("requireRole('dean', 'admin')") &&
       !read('src/app/(portal)/faculty/page.tsx').includes('mode="dean"'),
     'Faculty may only suggest sentiment corrections while Dean/Admin retains review & dictionary write control',
+  );
+  assert.ok(
+    authCard.includes('Student ID or Email') &&
+      authCard.includes('This is a Faculty & Staff account.') &&
+      authCard.includes('This is a Student account.') &&
+      !authCard.includes("replace(/[^0-9-]/g, '')"),
+    'Student login must allow email typing and Student/Staff login tabs must stay role-isolated',
   );
 });

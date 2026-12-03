@@ -95,6 +95,46 @@ export async function saveSentimentTerm(input: {
   return errMsg ? { error: errMsg } : { ok: true, message: `"${normalized}" saved.` };
 }
 
+/** Batch add or update multiple words/phrases in one request. Dean/admin only. */
+export async function saveSentimentTermsBatch(
+  items: { languageId: string; term: string; polarity: SentimentLabel }[],
+): Promise<SentimentActionResult> {
+  const user = await requireRole('dean', 'admin');
+  if (!Array.isArray(items) || items.length === 0) {
+    return { error: 'Pick at least one word to save.' };
+  }
+
+  const deduped = new Map<string, { language_id: string; term: string; polarity: SentimentLabel; added_by: string }>();
+  for (const item of items) {
+    if (!VALID_LABELS.has(item.polarity)) return { error: 'Invalid polarity.' };
+    const normalized = item.term.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (normalized.length < 2 || normalized.length > 80) {
+      return { error: `"${normalized || item.term}" must be 2-80 characters.` };
+    }
+    deduped.set(`${item.languageId}:${normalized}`, {
+      language_id: item.languageId,
+      term: normalized,
+      polarity: item.polarity,
+      added_by: user.id,
+    });
+  }
+
+  const rows = [...deduped.values()];
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from('sentiment_terms')
+    .upsert(rows, { onConflict: 'language_id,term' });
+
+  const errMsg = error?.message ?? null;
+  await auditDeanAction(
+    supabase,
+    'sentiment_terms_batch_save',
+    { count: rows.length, terms: rows.map((r) => ({ term: r.term, polarity: r.polarity })) },
+    errMsg,
+  );
+  return errMsg ? { error: errMsg } : { ok: true, message: `${rows.length} word${rows.length === 1 ? '' : 's'} saved.` };
+}
+
 /** Remove a word or phrase from the sentiment dictionary. Dean/admin only. */
 export async function deleteSentimentTerm(termId: string): Promise<SentimentActionResult> {
   await requireRole('dean', 'admin');

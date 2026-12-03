@@ -31,7 +31,7 @@ async function getServiceAdmin() {
  */
 export async function resolveLoginEmail(identifier: string): Promise<string | null> {
   const trimmed = identifier.trim();
-  if (trimmed.includes('@')) return trimmed;
+  if (trimmed.includes('@')) return trimmed.toLowerCase();
 
   const admin = await getServiceAdmin();
   if (admin) {
@@ -147,9 +147,39 @@ export async function completeStudentProfile(input: {
  */
 export async function requestPasswordReset(
   identifier: string,
+  portal?: 'student' | 'staff',
 ): Promise<{ ok: boolean; error?: string; email?: string }> {
   const email = await resolveLoginEmail(identifier);
   if (!email) return { ok: false, error: 'No account matches that student ID or email.' };
+
+  if (portal) {
+    const admin = await getServiceAdmin();
+    if (admin) {
+      const { data: userLookup } = await admin.rpc('rpc_service_user_by_email', {
+        p_email: email.toLowerCase(),
+      });
+      const hit = (Array.isArray(userLookup) ? userLookup[0] : userLookup) as { id?: string } | null;
+      if (hit?.id) {
+        const { data: prof } = await admin
+          .from('profiles')
+          .select('role')
+          .eq('id', hit.id)
+          .maybeSingle();
+        if (portal === 'student' && prof && prof.role !== 'student') {
+          return {
+            ok: false,
+            error: 'This is a Faculty & Staff account. Switch to the Faculty & Staff tab to reset it.',
+          };
+        }
+        if (portal === 'staff' && prof?.role === 'student') {
+          return {
+            ok: false,
+            error: 'This is a Student account. Switch to the Student tab to reset it.',
+          };
+        }
+      }
+    }
+  }
 
   const h = await headers();
   const host = h.get('x-forwarded-host') ?? h.get('host');
