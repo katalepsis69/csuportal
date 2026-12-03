@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useActionState, useEffect, useState } from 'react';
-import { AdminDeleteButton, AdminForm } from '@/components/AdminForm';
+import { AdminDeleteButton, AdminForm, AdminSubmitButton } from '@/components/AdminForm';
+import { ButtonContent } from '@/components/LoadingSkeletons';
 import { SoftSelect } from '@/components/SoftSelect';
 import {
+  createQuestion,
   toggleQuestion,
   updateProgram,
   updateQuestion,
@@ -11,6 +13,66 @@ import {
   updateSubject,
   type AdminActionResult,
 } from '@/lib/actions/admin';
+
+const DEFAULT_QUESTION_CATEGORIES = [
+  'Teaching',
+  'Assessment',
+  'Management',
+  'Mastery',
+  'Professionalism',
+  'Communication',
+];
+
+const CUSTOM_CATEGORY = '__custom__';
+
+function QuestionCategoryPicker({
+  id,
+  categories,
+  defaultValue = 'Teaching',
+  disabled = false,
+  className,
+}: {
+  id?: string;
+  categories: string[];
+  defaultValue?: string;
+  disabled?: boolean;
+  className?: string;
+}) {
+  const choices = Array.from(new Set([...DEFAULT_QUESTION_CATEGORIES, ...categories])).filter(Boolean);
+  const initialIsPreset = choices.includes(defaultValue);
+  const [selected, setSelected] = useState(initialIsPreset ? defaultValue : CUSTOM_CATEGORY);
+  const [customValue, setCustomValue] = useState(initialIsPreset ? '' : defaultValue);
+  const effectiveValue = selected === CUSTOM_CATEGORY ? customValue : selected;
+
+  return (
+    <div className={`flex flex-col gap-2 ${className ?? ''}`}>
+      <input type="hidden" name="category" value={effectiveValue} />
+      <SoftSelect
+        id={id}
+        value={selected}
+        onValueChange={setSelected}
+        disabled={disabled}
+        aria-label="Category"
+        options={[
+          ...choices.map((c) => ({ value: c, label: c })),
+          { value: CUSTOM_CATEGORY, label: 'Custom category…' },
+        ]}
+      />
+      {selected === CUSTOM_CATEGORY && (
+        <input
+          type="text"
+          value={customValue}
+          onChange={(e) => setCustomValue(e.target.value)}
+          placeholder="Enter custom category"
+          aria-label="Custom category name"
+          disabled={disabled}
+          className="input min-h-11"
+          required
+        />
+      )}
+    </div>
+  );
+}
 
 type ProgramRow = { id: string; code: string; name: string };
 type SectionRow = { id: string; program_id: string; year_level: number; name: string; program: { code: string; name: string } };
@@ -70,7 +132,9 @@ function ProgramEditRow({ p }: { p: ProgramRow }) {
           <input type="hidden" name="id" value={p.id} />
           <input name="code" defaultValue={p.code} aria-label="Program code" className="input min-h-11 w-28 uppercase" required />
           <input name="name" defaultValue={p.name} aria-label="Program name" className="input min-h-11 flex-1 min-w-[180px]" required />
-          <button type="submit" disabled={pending} className="btn min-h-11 px-3 py-1.5 text-xs">{pending ? 'Saving…' : 'Save'}</button>
+          <button type="submit" disabled={pending} className="btn min-h-11 px-3 py-1.5 text-xs inline-flex items-center justify-center gap-1.5">
+            <ButtonContent busy={pending} busyLabel="Saving…">Save</ButtonContent>
+          </button>
           <button type="button" onClick={() => setEditing(false)} disabled={pending} className="btn-outline min-h-11 px-3 py-1.5 text-xs">Cancel</button>
           {state?.error && <p role="alert" className="w-full text-xs text-destructive">{state.error}</p>}
         </form>
@@ -133,7 +197,9 @@ function SectionEditRow({ s, programs }: { s: SectionRow; programs: ProgramRow[]
             className="w-28"
             required
           />
-          <button type="submit" disabled={pending} className="btn min-h-11 px-3 py-1.5 text-xs">{pending ? 'Saving…' : 'Save'}</button>
+          <button type="submit" disabled={pending} className="btn min-h-11 px-3 py-1.5 text-xs inline-flex items-center justify-center gap-1.5">
+            <ButtonContent busy={pending} busyLabel="Saving…">Save</ButtonContent>
+          </button>
           <button type="button" onClick={() => setEditing(false)} disabled={pending} className="btn-outline min-h-11 px-3 py-1.5 text-xs">Cancel</button>
           {state?.error && <p role="alert" className="w-full text-xs text-destructive">{state.error}</p>}
         </form>
@@ -199,7 +265,9 @@ function SubjectEditRow({ s, programs }: { s: SubjectRow; programs: ProgramRow[]
             className="w-28"
           />
           <input name="name" defaultValue={s.name} aria-label="Subject title" className="input min-h-11 flex-1 min-w-[180px]" required />
-          <button type="submit" disabled={pending} className="btn min-h-11 px-3 py-1.5 text-xs">{pending ? 'Saving…' : 'Save'}</button>
+          <button type="submit" disabled={pending} className="btn min-h-11 px-3 py-1.5 text-xs inline-flex items-center justify-center gap-1.5">
+            <ButtonContent busy={pending} busyLabel="Saving…">Save</ButtonContent>
+          </button>
           <button type="button" onClick={() => setEditing(false)} disabled={pending} className="btn-outline min-h-11 px-3 py-1.5 text-xs">Cancel</button>
           {state?.error && <p role="alert" className="w-full text-xs text-destructive">{state.error}</p>}
         </form>
@@ -218,7 +286,7 @@ export function AdminSubjectsTable({ subjects, programs }: { subjects: SubjectRo
   );
 }
 
-function QuestionEditRow({ q }: { q: QuestionRow }) {
+function QuestionEditRow({ q, categories }: { q: QuestionRow; categories: string[] }) {
   const { editing, setEditing, state, formAction, pending } = useInlineEdit(updateQuestion);
   if (!editing) {
     return (
@@ -237,9 +305,12 @@ function QuestionEditRow({ q }: { q: QuestionRow }) {
             <AdminForm action={toggleQuestion} showSuccess={false}>
               <input type="hidden" name="id" value={q.id} />
               <input type="hidden" name="active" value={(!q.active).toString()} />
-              <button type="submit" className="btn-outline min-h-11 px-3 py-1.5 text-xs">
+              <AdminSubmitButton
+                pendingLabel="Updating…"
+                className="btn-outline min-h-11 px-3 py-1.5 text-xs"
+              >
                 {q.active ? 'Deactivate' : 'Activate'}
-              </button>
+              </AdminSubmitButton>
             </AdminForm>
             <AdminDeleteButton table="questions" id={q.id} />
           </div>
@@ -250,12 +321,19 @@ function QuestionEditRow({ q }: { q: QuestionRow }) {
   return (
     <tr className="border-b border-subtle bg-muted/40">
       <td className="td" colSpan={5}>
-        <form action={formAction} className="flex flex-wrap items-center gap-2">
+        <form action={formAction} className="flex flex-wrap items-start gap-2">
           <input type="hidden" name="id" value={q.id} />
           <input name="sort_order" type="number" defaultValue={q.sort_order} aria-label="Order" className="input min-h-11 w-20" required />
-          <input name="category" defaultValue={q.category} aria-label="Category" className="input min-h-11 w-36" required />
+          <QuestionCategoryPicker
+            categories={categories}
+            defaultValue={q.category}
+            disabled={pending}
+            className="w-44"
+          />
           <input name="text" defaultValue={q.text} aria-label="Question text" className="input min-h-11 flex-1 min-w-[220px]" required />
-          <button type="submit" disabled={pending} className="btn min-h-11 px-3 py-1.5 text-xs">{pending ? 'Saving…' : 'Save'}</button>
+          <button type="submit" disabled={pending} className="btn min-h-11 px-3 py-1.5 text-xs inline-flex items-center justify-center gap-1.5">
+            <ButtonContent busy={pending} busyLabel="Saving…">Save</ButtonContent>
+          </button>
           <button type="button" onClick={() => setEditing(false)} disabled={pending} className="btn-outline min-h-11 px-3 py-1.5 text-xs">Cancel</button>
           {state?.error && <p role="alert" className="w-full text-xs text-destructive">{state.error}</p>}
         </form>
@@ -265,11 +343,54 @@ function QuestionEditRow({ q }: { q: QuestionRow }) {
 }
 
 export function AdminQuestionsTable({ questions }: { questions: QuestionRow[] }) {
+  const categories = questions.map((q) => q.category);
   return (
     <>
       {questions.map((q) => (
-        <QuestionEditRow key={q.id} q={q} />
+        <QuestionEditRow key={q.id} q={q} categories={categories} />
       ))}
     </>
+  );
+}
+
+export function AddQuestionForm({
+  categories,
+  defaultOrder,
+}: {
+  categories: string[];
+  defaultOrder: number;
+}) {
+  return (
+    <div className="space-y-3">
+      <AdminForm action={createQuestion} className="grid grid-cols-1 gap-3 sm:grid-cols-4 items-start">
+        <div>
+          <label className="label" htmlFor="q-category">Category</label>
+          <QuestionCategoryPicker id="q-category" categories={categories} defaultValue="Teaching" />
+        </div>
+        <div className="sm:col-span-2">
+          <label className="label" htmlFor="q-text">Question</label>
+          <input id="q-text" name="text" className="input min-h-11" placeholder="Explains lessons clearly" required />
+        </div>
+        <div className="flex items-end gap-2">
+          <div>
+            <label className="label" htmlFor="q-order">Order</label>
+            <input
+              id="q-order"
+              name="sort_order"
+              type="number"
+              className="input min-h-11 w-24"
+              defaultValue={defaultOrder}
+              aria-describedby="q-order-hint"
+            />
+          </div>
+          <AdminSubmitButton pendingLabel="Adding…" className="btn min-h-11">
+            Add question
+          </AdminSubmitButton>
+        </div>
+      </AdminForm>
+      <p id="q-order-hint" className="text-xs text-muted-foreground">
+        Order sets the display position on the student evaluation form (lowest number appears first; e.g. 10, 20, 30 leaves room to insert questions in between).
+      </p>
+    </div>
   );
 }

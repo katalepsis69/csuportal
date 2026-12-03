@@ -138,3 +138,51 @@ test('dean can edit existing class assignments via updateAssignment', () => {
   assert.ok(actions.includes('export async function updateAssignment'), 'admin.ts must export updateAssignment');
   assert.ok(table.includes('updateAssignment'), 'AdminAssignmentsTable must submit to updateAssignment');
 });
+
+test('deleteAdminRecordCascade removes a semester cleanly even when evaluations and enrollments exist', async () => {
+  const { deleteAdminRecordCascade } = await import('../../src/lib/program-assignments.ts');
+  const { cleanupTestStudent, createTestStudent } = await import('./helpers.mjs');
+  const ts = Date.now().toString(36);
+  const facId = randomUUID();
+  const stu = await createTestStudent();
+  let semesterId = null;
+  let programId = null;
+  let sectionId = null;
+  let subjectId = null;
+
+  try {
+    await admin.from('profiles').insert({ id: facId, role: 'faculty', full_name: `Dr Del ${ts}` });
+    const { data: prog } = await admin.from('programs').insert({ code: `D${ts.slice(-5)}`, name: `Del ${ts}` }).select('id').single();
+    programId = prog.id;
+    const { data: sec } = await admin.from('sections').insert({ program_id: programId, year_level: 1, name: 'A' }).select('id').single();
+    sectionId = sec.id;
+    const { data: sub } = await admin.from('subjects').insert({ code: `DL${ts.slice(-4)}`, name: 'Del Sub', program_id: programId, year_level: 1 }).select('id').single();
+    subjectId = sub.id;
+    const { data: sem } = await admin.from('semesters').insert({ academic_year: `2098-${ts}`, term: 'midyear', is_current: false, is_open: true }).select('id').single();
+    semesterId = sem.id;
+    const { data: cls } = await admin.from('section_subjects').insert({ section_id: sectionId, subject_id: subjectId, semester_id: semesterId, faculty_id: facId }).select('id').single();
+    const { data: enr } = await admin.from('enrollments').insert({ student_id: stu.id, section_subject_id: cls.id }).select('id').single();
+    const { error: evalErr } = await admin.from('evaluations').insert({
+      enrollment_id: enr.id,
+      student_id: stu.id,
+      section_subject_id: cls.id,
+      semester_id: semesterId,
+      anonymous: true,
+      signature_points: [[{ x: 0.1, y: 0.2 }]],
+    });
+    assert.equal(evalErr, null);
+
+    const res = await deleteAdminRecordCascade(admin, 'semesters', semesterId);
+    assert.equal(res.error, null, `expected cascade delete to succeed, got: ${res.error?.message}`);
+    const { data: left } = await admin.from('semesters').select('id').eq('id', semesterId);
+    assert.equal(left?.length, 0);
+    semesterId = null;
+  } finally {
+    if (semesterId) await deleteAdminRecordCascade(admin, 'semesters', semesterId);
+    if (sectionId) await admin.from('sections').delete().eq('id', sectionId);
+    if (subjectId) await admin.from('subjects').delete().eq('id', subjectId);
+    if (programId) await admin.from('programs').delete().eq('id', programId);
+    await admin.from('profiles').delete().eq('id', facId);
+    await cleanupTestStudent(stu.id);
+  }
+});

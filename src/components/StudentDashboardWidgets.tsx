@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -9,6 +9,7 @@ import {
   IconClipboardText,
   IconSealCheck,
 } from '@/components/icons';
+import { ButtonContent } from '@/components/LoadingSkeletons';
 import { joinClassByCode } from '@/lib/actions/evaluation';
 import {
   ensureNotificationWorker,
@@ -145,9 +146,9 @@ export function DeviceRemindersCard() {
             type="button"
             onClick={enableReminders}
             disabled={busy}
-            className="btn min-h-11 px-4 py-2 text-xs"
+            className="btn min-h-11 px-4 py-2 text-xs inline-flex items-center justify-center gap-1.5"
           >
-            {busy ? 'Turning on...' : 'Turn on reminders'}
+            <ButtonContent busy={busy} busyLabel="Turning on…">Turn on reminders</ButtonContent>
           </button>
         )}
         <Link href="/settings" className="btn-outline min-h-11 px-4 py-2 text-xs">
@@ -307,8 +308,8 @@ export function JoinClassByCodeCard() {
               className="input min-h-11 flex-1 uppercase font-mono tracking-wider"
               maxLength={24}
             />
-            <button type="submit" disabled={busy} className="btn min-h-11 px-4 py-2 text-xs shrink-0">
-              {busy ? 'Joining...' : 'Join class'}
+            <button type="submit" disabled={busy} className="btn min-h-11 px-4 py-2 text-xs shrink-0 inline-flex items-center justify-center gap-1.5">
+              <ButtonContent busy={busy} busyLabel="Joining…">Join class</ButtonContent>
             </button>
           </div>
           {error && (
@@ -323,6 +324,59 @@ export function JoinClassByCodeCard() {
           )}
         </div>
       </form>
+    </div>
+  );
+}
+
+export function SubmittedBanner({
+  hash,
+  receiptId,
+}: {
+  hash: string | null;
+  receiptId: string | null;
+}) {
+  const [visible, setVisible] = useState(true);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setVisible(false);
+      const url = new URL(window.location.href);
+      url.searchParams.delete('submitted');
+      url.searchParams.delete('h');
+      url.searchParams.delete('r');
+      window.history.replaceState(null, '', url.pathname + url.search);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  if (!visible) return null;
+
+  return (
+    <div
+      role="status"
+      className="rounded-2xl border border-positive/30 bg-positive/10 p-4 text-sm text-positive flex items-start gap-3"
+    >
+      <IconSealCheck className="h-5 w-5 shrink-0 mt-0.5" />
+      <div className="flex-1 min-w-0">
+        <div className="font-bold text-foreground">Evaluation submitted</div>
+        <p className="text-xs text-muted-foreground mt-0.5">
+          Your ratings are recorded and your comment is stored without any link to your account.
+        </p>
+        {hash && (
+          <div className="mt-2 rounded-lg bg-card border border-positive/20 px-3 py-1.5 text-[11px] text-foreground break-all">
+            <span className="text-muted-foreground mr-1.5">Confirmation code:</span>
+            {hash}
+          </div>
+        )}
+        {receiptId && (
+          <Link
+            href={`/verify/${receiptId}`}
+            className="mt-2 inline-block text-xs font-semibold text-primary hover:underline"
+          >
+            View confirmation receipt
+          </Link>
+        )}
+      </div>
     </div>
   );
 }

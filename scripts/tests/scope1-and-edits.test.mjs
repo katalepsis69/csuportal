@@ -92,6 +92,42 @@ test('class_join_codes auto-generates per class, hides codes from students, and 
       .eq('section_subject_id', curClassId)
       .single();
 
+    // 4a. Student without a set (profile_incomplete) cannot join
+    const incompleteJoin = await r('/rpc/rpc_join_class_by_code', {
+      method: 'POST',
+      body: JSON.stringify({ p_code: curCodeRow.code }),
+    });
+    assert.equal(incompleteJoin.body?.ok, false);
+    assert.equal(incompleteJoin.body?.error, 'profile_incomplete');
+
+    // 4b. Student in a different set/program (section_mismatch) cannot join
+    const { data: otherSec } = await admin
+      .from('sections')
+      .select('id, program_id, year_level')
+      .neq('id', curSecId)
+      .limit(1)
+      .single();
+    await admin
+      .from('profiles')
+      .update({
+        program_id: otherSec.program_id,
+        year_level: otherSec.year_level,
+        section_id: otherSec.id,
+      })
+      .eq('id', student.id);
+    const mismatchJoin = await r('/rpc/rpc_join_class_by_code', {
+      method: 'POST',
+      body: JSON.stringify({ p_code: curCodeRow.code }),
+    });
+    assert.equal(mismatchJoin.body?.ok, false);
+    assert.equal(mismatchJoin.body?.error, 'section_mismatch');
+
+    // 4c. Matching set/program succeeds and enrolls the student
+    await admin
+      .from('profiles')
+      .update({ program_id: curProgId, year_level: 1, section_id: curSecId })
+      .eq('id', student.id);
+
     const joined = await r('/rpc/rpc_join_class_by_code', {
       method: 'POST',
       body: JSON.stringify({ p_code: curCodeRow.code.toLowerCase() }),
@@ -150,4 +186,41 @@ test('blind faculty auto-assign is removed and Scope 1 + catalog edits are wired
       evalActions.includes('Only student accounts can join with a code'),
     'joinClassByCode must explain role mismatch clearly instead of a generic failure message',
   );
+});
+
+test('sliceWordPhrase joins two words in either direction for phrase tagging', async () => {
+  const { splitCommentSegments, sliceWordPhrase, findMatchingWordIndexes } = await import(
+    '../../src/lib/sentiment.ts'
+  );
+  const segments = splitCommentSegments('Please kill yourself right now.');
+  const wordIndexes = segments.map((s, i) => (s.isWord ? i : -1)).filter((i) => i >= 0);
+
+  const forward = sliceWordPhrase(segments, wordIndexes, wordIndexes[1], wordIndexes[2]);
+  assert.deepEqual(forward, { segIdx: wordIndexes[1], spanCount: 2, term: 'kill yourself' });
+
+  const reverse = sliceWordPhrase(segments, wordIndexes, wordIndexes[2], wordIndexes[1]);
+  assert.deepEqual(reverse, { segIdx: wordIndexes[1], spanCount: 2, term: 'kill yourself' });
+
+  const matched = findMatchingWordIndexes(segments, wordIndexes, forward.term);
+  assert.deepEqual(matched, [wordIndexes[1], wordIndexes[2]]);
+});
+
+test('UI regressions: phrase joining, enrollment filter sync, and 5s submitted banner auto-dismiss', () => {
+  const reviewCard = read('src/components/dashboard/CommentReviewCard.tsx');
+  for (const token of ['sliceWordPhrase', 'joinStagedItems', 'knownBySegIdx', 'e.shiftKey']) {
+    assert.ok(reviewCard.includes(token), `CommentReviewCard missing ${token}`);
+  }
+
+  const enrollPanel = read('src/components/dashboard/AdminEnrollPanel.tsx');
+  for (const token of ['handleSetChange', 'handleProgramChange', 'handleYearChange', 'matchStudentFilter']) {
+    assert.ok(enrollPanel.includes(token), `AdminEnrollPanel missing ${token}`);
+  }
+
+  const widgets = read('src/components/StudentDashboardWidgets.tsx');
+  assert.ok(
+    widgets.includes('export function SubmittedBanner') && widgets.includes('5000'),
+    'SubmittedBanner must auto-dismiss after 5000ms',
+  );
+  const studentPage = read('src/app/(portal)/student/page.tsx');
+  assert.ok(studentPage.includes('<SubmittedBanner'), 'student/page.tsx must render SubmittedBanner');
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import SignaturePad, { type Strokes } from '@/components/SignaturePad';
@@ -8,8 +8,7 @@ import { saveDraft, submitEvaluation } from '@/lib/actions/evaluation';
 import { TactileRatingGroup } from '@/components/TactileRatingGroup';
 import { EvaluationProgressCapsule } from '@/components/EvaluationProgressCapsule';
 import { IconArrowRight, IconFloppyDisk, IconGraduationCap } from '@/components/icons';
-import type { SentimentResult } from '@/lib/sentiment';
-import type { SentimentTerm } from '@/lib/types';
+import { ButtonContent } from '@/components/LoadingSkeletons';
 
 type Question = { id: string; text: string; category: string };
 
@@ -52,44 +51,11 @@ export default function EvalForm({
     return initial;
   });
   const [comment, setComment] = useState(draft?.comment ?? '');
-  const [sentiment, setSentiment] = useState<SentimentResult | null>(null);
   const [strokes, setStrokes] = useState<Strokes>([]);
   const [busy, setBusy] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
   const [draftSaved, setDraftSaved] = useState(draft != null);
   const [error, setError] = useState<string | null>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dictTermsRef = useRef<SentimentTerm[] | null | undefined>(undefined);
-
-  // client-side sentiment — lazy-loaded with the live curated dictionary
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(async () => {
-      if (comment.trim().length < 3) {
-        setSentiment(null);
-        return;
-      }
-      try {
-        const [{ classifyComment }, supabaseMod] = await Promise.all([
-          import('@/lib/sentiment'),
-          dictTermsRef.current === undefined ? import('@/lib/supabase/client') : Promise.resolve(null),
-        ]);
-        if (dictTermsRef.current === undefined && supabaseMod) {
-          const { data } = await supabaseMod
-            .createClient()
-            .from('sentiment_terms')
-            .select('id, language_id, term, polarity');
-          dictTermsRef.current = (data as SentimentTerm[] | null) ?? null;
-        }
-        setSentiment(await classifyComment(comment, dictTermsRef.current));
-      } catch {
-        setSentiment(null);
-      }
-    }, 700);
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, [comment]);
 
   const ratedCount = questions.filter((q) => ratings[q.id] != null).length;
   const allRated = questions.length > 0 && ratedCount === questions.length;
@@ -190,10 +156,15 @@ export default function EvalForm({
             type="button"
             onClick={handleSaveDraft}
             disabled={savingDraft || busy}
-            className="btn-outline px-3 py-2 text-xs"
+            className="btn-outline px-3 py-2 text-xs inline-flex items-center justify-center gap-1.5"
           >
-            <IconFloppyDisk className="w-3.5 h-3.5 text-primary" />
-            <span>{savingDraft ? 'Saving…' : 'Save Draft'}</span>
+            <ButtonContent
+              busy={savingDraft}
+              busyLabel="Saving…"
+              icon={<IconFloppyDisk className="w-3.5 h-3.5 text-primary" />}
+            >
+              Save Draft
+            </ButtonContent>
           </button>
         </div>
       </div>
@@ -367,17 +338,7 @@ export default function EvalForm({
             }}
             rows={4}
           />
-          <div className="flex items-center justify-between text-xs text-muted-foreground pt-1">
-            <span className="flex items-center gap-1.5 text-gold-text">
-              {sentiment ? (
-                <>
-                  <span className="h-1.5 w-1.5 rounded-full bg-gold" />
-                  <span>Sentiment tone: <strong className="capitalize text-foreground">{sentiment.label}</strong></span>
-                </>
-              ) : (
-                <span>Sentiment is classified as you type; the server&rsquo;s classification is what gets recorded.</span>
-              )}
-            </span>
+          <div className="flex items-center justify-end text-xs text-muted-foreground pt-1">
             <span className="tabular-nums text-muted-foreground">{comment.length} / 2,000 characters</span>
           </div>
         </div>
@@ -434,18 +395,18 @@ export default function EvalForm({
             type="button"
             onClick={handleSaveDraft}
             disabled={savingDraft || busy}
-            className="btn-outline px-4 py-2 text-xs"
+            className="btn-outline px-4 py-2 text-xs inline-flex items-center justify-center gap-1.5"
           >
-            <span>{savingDraft ? 'Saving…' : 'Save Draft'}</span>
+            <ButtonContent busy={savingDraft} busyLabel="Saving…">Save Draft</ButtonContent>
           </button>
 
           <button
             type="submit"
             disabled={!canSubmit}
-            className="btn px-5 py-2 text-xs"
+            className="btn px-5 py-2 text-xs inline-flex items-center justify-center gap-1.5"
           >
-            <span>{busy ? 'Submitting…' : 'Submit Evaluation'}</span>
-            <IconArrowRight className="w-4 h-4" />
+            <ButtonContent busy={busy} busyLabel="Submitting…">Submit Evaluation</ButtonContent>
+            {!busy && <IconArrowRight className="w-4 h-4" />}
           </button>
         </div>
       </aside>

@@ -7,10 +7,13 @@ import { requireRole } from '@/lib/auth';
 import { parseCsv } from '@/lib/csv';
 import { formatNameLive } from '@/lib/format-name';
 import {
+  batchCreateEnrollments,
+  deleteAdminRecordCascade,
   enrollSectionStudentsForSemester,
   enrollSectionStudentsInClass,
   enrollStudentInSectionClasses,
   expandEnrollmentPairs,
+  type DeletableAdminTable,
 } from '@/lib/program-assignments';
 
 export type AdminActionResult = { ok?: boolean; error?: string; message?: string };
@@ -323,10 +326,10 @@ export async function createEnrollment(_prev: AdminActionResult, fd: FormDataLik
   const supabase = await adminClient();
   const rawStudents = fd.getAll('student_ids').map((v) => String(v).trim()).filter(Boolean);
   const rawClasses = fd.getAll('section_subject_ids').map((v) => String(v).trim()).filter(Boolean);
-  const studentIds = rawStudents.length > 0 ? rawStudents : [str(fd, 'student_id')].filter(Boolean);
-  const classIds = rawClasses.length > 0 ? rawClasses : [str(fd, 'section_subject_id')].filter(Boolean);
-  const rows = expandEnrollmentPairs(studentIds, classIds);
-
+  const rows = expandEnrollmentPairs(
+    rawStudents.length > 0 ? rawStudents : [str(fd, 'student_id')].filter(Boolean),
+    rawClasses.length > 0 ? rawClasses : [str(fd, 'section_subject_id')].filter(Boolean),
+  );
   return run(
     supabase,
     'create_enrollment',
@@ -334,23 +337,7 @@ export async function createEnrollment(_prev: AdminActionResult, fd: FormDataLik
       student_count: new Set(rows.map((r) => r.student_id)).size,
       class_count: new Set(rows.map((r) => r.section_subject_id)).size,
     },
-    async () => {
-      if (rows.length === 0) {
-        return { error: { message: 'Select at least one student and one class.' } };
-      }
-      const { data, error } = await supabase
-        .from('enrollments')
-        .upsert(rows, { onConflict: 'student_id,section_subject_id', ignoreDuplicates: true })
-        .select('id');
-      if (error) return { error };
-      const added = data?.length ?? 0;
-      const skipped = rows.length - added;
-      const message =
-        added === 0
-          ? 'Selected students are already enrolled in those classes.'
-          : `Enrolled ${added} class assignment${added === 1 ? '' : 's'}${skipped > 0 ? ` (${skipped} already enrolled)` : ''}.`;
-      return { error: null, message };
-    },
+    () => batchCreateEnrollments(supabase, rows),
   );
 }
 
@@ -366,21 +353,31 @@ const DELETABLE = new Set([
   'enrollments',
 ] as const);
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function adminDelete(_prev: AdminActionResult, fd: FormDataLike) {
   const table = str(fd, 'table');
-  if (!DELETABLE.has(table as (typeof DELETABLE extends Set<infer T> ? T : never))) {
+  const id = str(fd, 'id');
+  if (!DELETABLE.has(table as DeletableAdminTable)) {
     return { error: `Unknown table "${table}".` };
   }
   const supabase = await adminClient();
-  return run(supabase, 'delete', { table, id: str(fd, 'id') }, () =>
-    supabase.from(table).delete().eq('id', str(fd, 'id')));
+  return run(supabase, 'delete', { table, id }, async () => {
+    if (!UUID_RE.test(id)) {
+      return { error: { message: 'Invalid record ID.' } };
+    }
+    const service = await serviceClient();
+    if (!service) {
+      return supabase.from(table).delete().eq('id', id);
+    }
+    return deleteAdminRecordCascade(service, table as DeletableAdminTable, id);
+  });
 }
 
 // ── staff provisioning & role management ─────────────────────
 
 const STAFF_ROLES = new Set(['faculty', 'dean'] as const);
 const ALL_ROLES = new Set(['student', 'faculty', 'dean'] as const);
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function parseLoadTargets(fd: FormDataLike): {
   pairs: { sectionId: string; subjectId: string }[];

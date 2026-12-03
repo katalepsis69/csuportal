@@ -9,7 +9,7 @@ export function SpinnerIcon({ className = 'h-3.5 w-3.5' }: { className?: string 
     <svg
       viewBox="0 0 16 16"
       fill="none"
-      className={`animate-spin ${className}`}
+      className={`animate-spin spinner-spin ${className}`}
       aria-hidden="true"
     >
       <circle cx="8" cy="8" r="6" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2" />
@@ -20,6 +20,26 @@ export function SpinnerIcon({ className = 'h-3.5 w-3.5' }: { className?: string 
         strokeLinecap="round"
       />
     </svg>
+  );
+}
+
+/** Keeps loading spinner and label inside the triggering button instead of a separate status row. */
+export function ButtonContent({
+  busy,
+  busyLabel,
+  children,
+  icon,
+}: {
+  busy: boolean;
+  busyLabel: string;
+  children: React.ReactNode;
+  icon?: React.ReactNode;
+}) {
+  return (
+    <>
+      {busy ? <SpinnerIcon className="h-3.5 w-3.5 shrink-0" /> : icon}
+      <span>{busy ? busyLabel : children}</span>
+    </>
   );
 }
 

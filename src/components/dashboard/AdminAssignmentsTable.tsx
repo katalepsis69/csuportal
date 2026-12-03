@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useActionState, useEffect, useState } from 'react';
-import { AdminDeleteButton, AdminForm } from '@/components/AdminForm';
+import { AdminDeleteButton, AdminForm, AdminSubmitButton } from '@/components/AdminForm';
+import { ButtonContent } from '@/components/LoadingSkeletons';
 import { SoftSelect } from '@/components/SoftSelect';
 import { createAssignment, updateAssignment, type AdminActionResult } from '@/lib/actions/admin';
 
@@ -56,11 +57,15 @@ function filterByFacultyProgram(
   faculty: FacultyOption[],
   sections: SectionOption[],
   subjects: SubjectOption[],
+  allowCrossProgram = false,
 ) {
-  const programId = faculty.find((f) => f.id === facultyId)?.program_id ?? null;
+  const programId = allowCrossProgram ? null : (faculty.find((f) => f.id === facultyId)?.program_id ?? null);
   const scopedSections = programId ? sections.filter((s) => s.program_id === programId) : sections;
   const activeSection = scopedSections.find((s) => s.id === sectionId) ?? scopedSections[0] ?? null;
-  const progSubjects = programId ? subjects.filter((s) => s.program_id === programId) : subjects;
+  const targetProgramId = allowCrossProgram ? (activeSection?.program_id ?? null) : programId;
+  const progSubjects = targetProgramId
+    ? subjects.filter((s) => s.program_id == null || s.program_id === targetProgramId)
+    : subjects;
   const scopedSubjects = activeSection
     ? progSubjects.filter((s) => s.year_level == null || s.year_level === activeSection.year_level)
     : progSubjects;
@@ -220,8 +225,14 @@ function AssignmentRow({
             required
           />
           <div className="flex flex-wrap items-center gap-2">
-            <button type="submit" disabled={pending} className="btn min-h-11 px-3 py-1.5 text-xs">
-              {pending ? 'Saving…' : 'Save'}
+            <button
+              type="submit"
+              disabled={pending}
+              className="btn min-h-11 px-3 py-1.5 text-xs inline-flex items-center justify-center gap-1.5"
+            >
+              <ButtonContent busy={pending} busyLabel="Saving…">
+                Save
+              </ButtonContent>
             </button>
             <button
               type="button"
@@ -258,30 +269,55 @@ export function AssignFacultyForm({
 }) {
   const [semesterId, setSemesterId] = useState(currentSemesterId ?? semesters[0]?.id ?? '');
   const [facultyId, setFacultyId] = useState(faculty[0]?.id ?? '');
-  const initialScoped = filterByFacultyProgram(facultyId, '', faculty, sections, subjects);
+  const [allowCrossProgram, setAllowCrossProgram] = useState(false);
+  const initialScoped = filterByFacultyProgram(facultyId, '', faculty, sections, subjects, allowCrossProgram);
   const [sectionId, setSectionId] = useState(() => initialScoped.sections[0]?.id ?? '');
-  const scoped = filterByFacultyProgram(facultyId, sectionId, faculty, sections, subjects);
+  const scoped = filterByFacultyProgram(facultyId, sectionId, faculty, sections, subjects, allowCrossProgram);
   const [subjectId, setSubjectId] = useState(() => scoped.subjects[0]?.id ?? '');
 
   function handleFacultyChange(nextFacultyId: string) {
     setFacultyId(nextFacultyId);
-    const next = filterByFacultyProgram(nextFacultyId, '', faculty, sections, subjects);
+    const next = filterByFacultyProgram(nextFacultyId, '', faculty, sections, subjects, allowCrossProgram);
     const nextSecId = next.sections[0]?.id ?? '';
     setSectionId(nextSecId);
-    const afterSec = filterByFacultyProgram(nextFacultyId, nextSecId, faculty, sections, subjects);
+    const afterSec = filterByFacultyProgram(nextFacultyId, nextSecId, faculty, sections, subjects, allowCrossProgram);
     setSubjectId(afterSec.subjects[0]?.id ?? '');
   }
 
   function handleSectionChange(nextSectionId: string) {
     setSectionId(nextSectionId);
-    const next = filterByFacultyProgram(facultyId, nextSectionId, faculty, sections, subjects);
+    const next = filterByFacultyProgram(facultyId, nextSectionId, faculty, sections, subjects, allowCrossProgram);
     if (!next.subjects.some((s) => s.id === subjectId)) {
       setSubjectId(next.subjects[0]?.id ?? '');
     }
   }
 
+  function handleToggleCrossProgram(checked: boolean) {
+    setAllowCrossProgram(checked);
+    const next = filterByFacultyProgram(facultyId, sectionId, faculty, sections, subjects, checked);
+    const resolvedSecId = next.sections.some((s) => s.id === sectionId)
+      ? sectionId
+      : (next.sections[0]?.id ?? '');
+    setSectionId(resolvedSecId);
+    const afterSec = filterByFacultyProgram(facultyId, resolvedSecId, faculty, sections, subjects, checked);
+    if (!afterSec.subjects.some((s) => s.id === subjectId)) {
+      setSubjectId(afterSec.subjects[0]?.id ?? '');
+    }
+  }
+
   return (
     <AdminForm action={createAssignment} className="grid grid-cols-1 gap-3 sm:grid-cols-5">
+      <div className="sm:col-span-5 flex items-center justify-between gap-2">
+        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={allowCrossProgram}
+            onChange={(e) => handleToggleCrossProgram(e.target.checked)}
+            className="h-4 w-4 accent-primary"
+          />
+          <span>Allow assigning across other programs&apos; sets and subjects (e.g. BSCS faculty teaching a BSIT set)</span>
+        </label>
+      </div>
       <div>
         <label className="label" htmlFor="asg-semester">Semester</label>
         <SoftSelect
@@ -341,7 +377,9 @@ export function AssignFacultyForm({
         />
       </div>
       <div className="flex items-end">
-        <button type="submit" className="btn min-h-11">Add</button>
+        <AdminSubmitButton pendingLabel="Adding…" className="btn min-h-11">
+          Add
+        </AdminSubmitButton>
       </div>
     </AdminForm>
   );

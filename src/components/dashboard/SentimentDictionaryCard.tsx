@@ -8,6 +8,7 @@ import {
   saveSentimentTerm,
 } from '@/lib/actions/sentiment';
 import { CommentReviewCard } from '@/components/dashboard/CommentReviewCard';
+import { ButtonContent, SpinnerIcon } from '@/components/LoadingSkeletons';
 import type {
   DeanCommentQueueRow,
   SentimentDictionary,
@@ -45,6 +46,7 @@ export function SentimentDictionaryCard({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
 
   const [removedIds, setRemovedIds] = useState<Set<string>>(() => new Set());
   const [selectedLangId, setSelectedLangId] = useState<string>(
@@ -112,15 +114,20 @@ export function SentimentDictionaryCard({
     const clean = newLangName.trim().replace(/\s+/g, ' ');
     if (!clean || isPending) return;
     setDictStatus(null);
+    setPendingAction('lang');
     startTransition(async () => {
-      const res = await addSentimentLanguage(clean);
-      if (res.error) {
-        setDictStatus({ tone: 'err', text: res.error });
-        return;
+      try {
+        const res = await addSentimentLanguage(clean);
+        if (res.error) {
+          setDictStatus({ tone: 'err', text: res.error });
+          return;
+        }
+        setNewLangName('');
+        setDictStatus({ tone: 'neutral', text: `${clean} language section added.` });
+        router.refresh();
+      } finally {
+        setPendingAction(null);
       }
-      setNewLangName('');
-      setDictStatus({ tone: 'neutral', text: `${clean} language section added.` });
-      router.refresh();
     });
   };
 
@@ -130,34 +137,44 @@ export function SentimentDictionaryCard({
     const clean = draftTerm[polarity].trim().toLowerCase().replace(/\s+/g, ' ');
     if (!clean) return;
     setDictStatus(null);
+    setPendingAction(`add:${polarity}`);
     startTransition(async () => {
-      const res = await saveSentimentTerm({
-        languageId: activeLang.id,
-        term: clean,
-        polarity,
-      });
-      if (res.error) {
-        setDictStatus({ tone: 'err', text: res.error });
-        return;
+      try {
+        const res = await saveSentimentTerm({
+          languageId: activeLang.id,
+          term: clean,
+          polarity,
+        });
+        if (res.error) {
+          setDictStatus({ tone: 'err', text: res.error });
+          return;
+        }
+        setDraftTerm((prev) => ({ ...prev, [polarity]: '' }));
+        setDictStatus({ tone: polarity, text: `Added "${clean}" to ${activeLang.name} (${polarity}).` });
+        router.refresh();
+      } finally {
+        setPendingAction(null);
       }
-      setDraftTerm((prev) => ({ ...prev, [polarity]: '' }));
-      setDictStatus({ tone: polarity, text: `Added "${clean}" to ${activeLang.name} (${polarity}).` });
-      router.refresh();
     });
   };
 
   const handleRemoveTerm = (termRow: SentimentTerm) => {
     if (isPending) return;
     setDictStatus(null);
+    setPendingAction(`del:${termRow.id}`);
     startTransition(async () => {
-      const res = await deleteSentimentTerm(termRow.id);
-      if (res.error) {
-        setDictStatus({ tone: 'err', text: res.error });
-        return;
+      try {
+        const res = await deleteSentimentTerm(termRow.id);
+        if (res.error) {
+          setDictStatus({ tone: 'err', text: res.error });
+          return;
+        }
+        setRemovedIds((prev) => new Set(prev).add(termRow.id));
+        setDictStatus({ tone: termRow.polarity, text: `Removed "${termRow.term}".` });
+        router.refresh();
+      } finally {
+        setPendingAction(null);
       }
-      setRemovedIds((prev) => new Set(prev).add(termRow.id));
-      setDictStatus({ tone: termRow.polarity, text: `Removed "${termRow.term}".` });
-      router.refresh();
     });
   };
 
@@ -186,8 +203,8 @@ export function SentimentDictionaryCard({
               placeholder="Add language (e.g. Maguindanaon)"
               className="input min-h-11 w-60"
             />
-            <button type="submit" disabled={isPending} className="btn min-h-11">
-              + Add language
+            <button type="submit" disabled={isPending} className="btn min-h-11 inline-flex items-center justify-center gap-1.5">
+              <ButtonContent busy={isPending && pendingAction === 'lang'} busyLabel="Adding…">+ Add language</ButtonContent>
             </button>
           </form>
         </div>
@@ -283,9 +300,9 @@ export function SentimentDictionaryCard({
                     <button
                       type="submit"
                       disabled={isPending}
-                      className="min-h-11 rounded-xl border border-border bg-card px-3 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
+                      className="min-h-11 rounded-xl border border-border bg-card px-3 text-xs font-semibold text-foreground hover:bg-muted transition-colors inline-flex items-center justify-center gap-1.5"
                     >
-                      Add
+                      <ButtonContent busy={isPending && pendingAction === `add:${box.polarity}`} busyLabel="Adding…">Add</ButtonContent>
                     </button>
                   </form>
 
@@ -301,9 +318,13 @@ export function SentimentDictionaryCard({
                           onClick={() => handleRemoveTerm(t)}
                           disabled={isPending}
                           aria-label={`Remove ${t.term} from ${activeLang.name} ${box.polarity}`}
-                          className="ml-0.5 rounded px-1 text-xs opacity-75 hover:opacity-100 hover:bg-black/10"
+                          className="ml-0.5 inline-flex items-center rounded px-1 text-xs opacity-75 hover:opacity-100 hover:bg-black/10"
                         >
-                          ×
+                          {isPending && pendingAction === `del:${t.id}` ? (
+                            <SpinnerIcon className="h-3 w-3" />
+                          ) : (
+                            '×'
+                          )}
                         </button>
                       </span>
                     ))}

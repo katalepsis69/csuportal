@@ -176,6 +176,7 @@ export async function joinClassByCode(code: string): Promise<JoinClassResult> {
     ok?: boolean;
     error?: string;
     already_enrolled?: boolean;
+    class_section?: string;
     class?: {
       subject_code?: string;
       subject_name?: string;
@@ -187,6 +188,18 @@ export async function joinClassByCode(code: string): Promise<JoinClassResult> {
   if (!res?.ok) {
     if (res?.error === 'invalid_code') {
       return { ok: false, error: 'No active class matches that code for the current semester.' };
+    }
+    if (res?.error === 'profile_incomplete') {
+      return {
+        ok: false,
+        error: 'Set your program, year level, and set in Settings before joining a class with a code.',
+      };
+    }
+    if (res?.error === 'section_mismatch') {
+      return {
+        ok: false,
+        error: `This join code belongs to ${res.class_section ?? 'another set or program'}. You can only join classes for your own set.`,
+      };
     }
     if (res?.error === 'forbidden') {
       return {

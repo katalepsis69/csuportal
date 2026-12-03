@@ -7,6 +7,7 @@ import { IconX } from '@/components/icons';
 import { SoftSelect } from '@/components/SoftSelect';
 import { formatNameLive } from '@/lib/format-name';
 import { UserAvatar } from '@/components/UserAvatar';
+import { ButtonContent } from '@/components/LoadingSkeletons';
 import {
   deleteUserAccount,
   updateUserAccount,
@@ -114,8 +115,8 @@ function RoleControl({
         className="w-28 text-xs"
       />
       {dirty && !isSelf && (
-        <button type="submit" disabled={pending} className="btn-outline min-h-11 px-3 py-1.5 text-xs">
-          {pending ? 'Saving…' : 'Save'}
+        <button type="submit" disabled={pending} className="btn-outline min-h-11 px-3 py-1.5 text-xs inline-flex items-center justify-center gap-1.5">
+          <ButtonContent busy={pending} busyLabel="Saving…">Save</ButtonContent>
         </button>
       )}
       {isSelf && <span className="text-[11px] text-muted-foreground">Current session</span>}
@@ -157,8 +158,8 @@ function DeleteUserButton({
   return (
     <form action={formAction} className="inline-flex flex-wrap items-center justify-end gap-1.5">
       <input type="hidden" name="id" value={userId} />
-      <button type="submit" disabled={pending} className="btn-danger min-h-11 px-3 py-1.5 text-xs">
-        {pending ? 'Deleting…' : 'Confirm'}
+      <button type="submit" disabled={pending} className="btn-danger min-h-11 px-3 py-1.5 text-xs inline-flex items-center justify-center gap-1.5">
+        <ButtonContent busy={pending} busyLabel="Deleting…">Confirm</ButtonContent>
       </button>
       <button
         type="button"
@@ -507,8 +508,8 @@ function EditAccountDrawer({
             >
               Cancel
             </button>
-            <button type="submit" disabled={pending} className="btn min-h-11 px-4 py-2 text-xs">
-              {pending ? 'Saving…' : 'Save changes'}
+            <button type="submit" disabled={pending} className="btn min-h-11 px-4 py-2 text-xs inline-flex items-center justify-center gap-1.5">
+              <ButtonContent busy={pending} busyLabel="Saving…">Save changes</ButtonContent>
             </button>
           </div>
         </form>

@@ -221,3 +221,157 @@ export function expandEnrollmentPairs(
   }
   return rows;
 }
+
+/** Inserts deduplicated student × class enrollment pairs and reports added/skipped counts. */
+export async function batchCreateEnrollments(
+  client: SupabaseClient,
+  rows: { student_id: string; section_subject_id: string }[],
+): Promise<{ error: { message: string } | null; message?: string }> {
+  if (rows.length === 0) {
+    return { error: { message: 'Select at least one student and one class.' } };
+  }
+  const { data, error } = await client
+    .from('enrollments')
+    .upsert(rows, { onConflict: 'student_id,section_subject_id', ignoreDuplicates: true })
+    .select('id');
+  if (error) return { error };
+  const added = data?.length ?? 0;
+  const skipped = rows.length - added;
+  const message =
+    added === 0
+      ? 'Selected students are already enrolled in those classes.'
+      : `Enrolled ${added} class assignment${added === 1 ? '' : 's'}${skipped > 0 ? ` (${skipped} already enrolled)` : ''}.`;
+  return { error: null, message };
+}
+
+export type DeletableAdminTable =
+  | 'programs'
+  | 'sections'
+  | 'subjects'
+  | 'questions'
+  | 'semesters'
+  | 'section_subjects'
+  | 'enrollments';
+
+async function deleteClassesCascade(
+  client: SupabaseClient,
+  classIds: string[],
+): Promise<{ message: string } | null> {
+  if (classIds.length === 0) return null;
+  const { error: evalErr } = await client.from('evaluations').delete().in('section_subject_id', classIds);
+  if (evalErr) return evalErr;
+  const { error: enrErr } = await client.from('enrollments').delete().in('section_subject_id', classIds);
+  if (enrErr) return enrErr;
+  const { error: clsErr } = await client.from('section_subjects').delete().in('id', classIds);
+  return clsErr ?? null;
+}
+
+/**
+ * Deletes an admin catalog/period/enrollment row after clearing dependent rows
+ * in FK order (evaluations, evaluation_answers, enrollments, section_subjects)
+ * so `ON DELETE NO ACTION` constraints never block Dean cleanup actions.
+ */
+export async function deleteAdminRecordCascade(
+  client: SupabaseClient,
+  table: DeletableAdminTable,
+  id: string,
+): Promise<{ error: { message: string } | null }> {
+  if (table === 'enrollments') {
+    const { error: evalErr } = await client.from('evaluations').delete().eq('enrollment_id', id);
+    if (evalErr) return { error: evalErr };
+    const { error } = await client.from('enrollments').delete().eq('id', id);
+    return { error: error ?? null };
+  }
+
+  if (table === 'section_subjects') {
+    const err = await deleteClassesCascade(client, [id]);
+    return { error: err };
+  }
+
+  if (table === 'semesters') {
+    const { error: evalErr } = await client.from('evaluations').delete().eq('semester_id', id);
+    if (evalErr) return { error: evalErr };
+    const { data: clsRows, error: clsListErr } = await client
+      .from('section_subjects')
+      .select('id')
+      .eq('semester_id', id);
+    if (clsListErr) return { error: clsListErr };
+    const clsErr = await deleteClassesCascade(client, (clsRows ?? []).map((r) => r.id));
+    if (clsErr) return { error: clsErr };
+    const { error } = await client.from('semesters').delete().eq('id', id);
+    return { error: error ?? null };
+  }
+
+  if (table === 'questions') {
+    const { error: ansErr } = await client.from('evaluation_answers').delete().eq('question_id', id);
+    if (ansErr) return { error: ansErr };
+    const { error } = await client.from('questions').delete().eq('id', id);
+    return { error: error ?? null };
+  }
+
+  if (table === 'sections') {
+    const { error: profErr } = await client.from('profiles').update({ section_id: null }).eq('section_id', id);
+    if (profErr) return { error: profErr };
+    const { data: clsRows, error: clsListErr } = await client
+      .from('section_subjects')
+      .select('id')
+      .eq('section_id', id);
+    if (clsListErr) return { error: clsListErr };
+    const clsErr = await deleteClassesCascade(client, (clsRows ?? []).map((r) => r.id));
+    if (clsErr) return { error: clsErr };
+    const { error } = await client.from('sections').delete().eq('id', id);
+    return { error: error ?? null };
+  }
+
+  if (table === 'subjects') {
+    const { data: clsRows, error: clsListErr } = await client
+      .from('section_subjects')
+      .select('id')
+      .eq('subject_id', id);
+    if (clsListErr) return { error: clsListErr };
+    const clsErr = await deleteClassesCascade(client, (clsRows ?? []).map((r) => r.id));
+    if (clsErr) return { error: clsErr };
+    const { error } = await client.from('subjects').delete().eq('id', id);
+    return { error: error ?? null };
+  }
+
+  // programs: unlink profiles, cascade sections/subjects classes, then delete sections, subjects, program
+  const { error: profErr } = await client
+    .from('profiles')
+    .update({ program_id: null, section_id: null })
+    .eq('program_id', id);
+  if (profErr) return { error: profErr };
+
+  const [secsRes, subsRes] = await Promise.all([
+    client.from('sections').select('id').eq('program_id', id),
+    client.from('subjects').select('id').eq('program_id', id),
+  ]);
+  if (secsRes.error ?? subsRes.error) return { error: secsRes.error ?? subsRes.error };
+
+  const secIds = (secsRes.data ?? []).map((r) => r.id);
+  const subIds = (subsRes.data ?? []).map((r) => r.id);
+  const classIdSet = new Set<string>();
+  if (secIds.length > 0) {
+    const { data, error } = await client.from('section_subjects').select('id').in('section_id', secIds);
+    if (error) return { error };
+    for (const r of data ?? []) classIdSet.add(r.id);
+  }
+  if (subIds.length > 0) {
+    const { data, error } = await client.from('section_subjects').select('id').in('subject_id', subIds);
+    if (error) return { error };
+    for (const r of data ?? []) classIdSet.add(r.id);
+  }
+
+  const clsErr = await deleteClassesCascade(client, [...classIdSet]);
+  if (clsErr) return { error: clsErr };
+  if (secIds.length > 0) {
+    const { error } = await client.from('sections').delete().in('id', secIds);
+    if (error) return { error };
+  }
+  if (subIds.length > 0) {
+    const { error } = await client.from('subjects').delete().in('id', subIds);
+    if (error) return { error };
+  }
+  const { error } = await client.from('programs').delete().eq('id', id);
+  return { error: error ?? null };
+}

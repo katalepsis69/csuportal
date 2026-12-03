@@ -186,8 +186,22 @@ test('security and completion invariants: auth callback, password reset, enrollm
       enrollPanel.includes('Not current') &&
       enrollPanel.includes('No set assigned') &&
       enrollPanel.includes('name="student_ids"') &&
-      enrollPanel.includes('name="section_subject_ids"'),
-    'AdminEnrollPanel must support batch student/class selection, student program/set tags, and Current/Not current semester highlights & filters',
+      enrollPanel.includes('name="section_subject_ids"') &&
+      !enrollPanel.includes('Saving enrollments…'),
+    'AdminEnrollPanel must support batch student/class selection, student program/set tags, Current/Not current highlights, and inline button loading',
+  );
+  const adminFormSrc = read('src/components/AdminForm.tsx');
+  assert.ok(
+    adminFormSrc.includes('AdminSubmitButton') &&
+      adminFormSrc.includes('AdminFormPendingContext') &&
+      adminFormSrc.includes('useFormStatus') &&
+      !adminFormSrc.includes('<span>Saving…</span>'),
+    'AdminForm must render loading spinners inline inside submit buttons rather than a separate status row',
+  );
+  assert.ok(
+    read('src/lib/actions/admin.ts').includes('deleteAdminRecordCascade') &&
+      read('src/app/globals.css').includes('.spinner-spin'),
+    'adminDelete must cascade dependent FK rows and globals.css must keep loading spinners animating',
   );
 
   const reportsPage = read('src/app/(portal)/reports/page.tsx');
@@ -392,8 +406,10 @@ test('dead-end and UI regression guards: views, Escape, empty semesters, wrappin
   );
   assert.ok(
     sentimentActions.includes('rescoreUnreviewedComments') &&
-      read('src/components/EvalForm.tsx').includes("from('sentiment_terms')"),
-    'Dictionary edits must rescore unreviewed comments and EvalForm must load live sentiment_terms',
+      !read('src/components/EvalForm.tsx').includes('Sentiment tone:') &&
+      read('src/components/dashboard/AdminCatalogTables.tsx').includes('AddQuestionForm') &&
+      read('src/components/dashboard/AdminCatalogTables.tsx').includes('DEFAULT_QUESTION_CATEGORIES'),
+    'Dictionary edits must rescore unreviewed comments, EvalForm must hide sentiment preview from students, and AdminCatalogTables must provide question category choices',
   );
   assert.ok(
     sentimentActions.includes("requireRole('faculty')") &&

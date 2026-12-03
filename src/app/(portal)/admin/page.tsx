@@ -4,7 +4,6 @@ import { getSemesters, getSentimentDictionary } from '@/lib/cache';
 import { requireRole } from '@/lib/auth';
 import {
   createProgram,
-  createQuestion,
   createSection,
   createSubject,
   importAssignmentsCsv,
@@ -22,6 +21,7 @@ import {
   type AssignmentRowItem,
 } from '@/components/dashboard/AdminAssignmentsTable';
 import {
+  AddQuestionForm,
   AdminProgramsTable,
   AdminQuestionsTable,
   AdminSectionsTable,
@@ -32,7 +32,7 @@ import { AdminEnrollPanel, type EnrollmentListRow } from '@/components/dashboard
 import { AdminUsersTable, type UserRow } from '@/components/dashboard/AdminUsersTable';
 import { SentimentDictionaryCard } from '@/components/dashboard/SentimentDictionaryCard';
 import { StaffProvisionCard } from '@/components/dashboard/StaffProvisionCard';
-import { AdminDeleteButton, AdminForm } from '@/components/AdminForm';
+import { AdminDeleteButton, AdminForm, AdminSubmitButton } from '@/components/AdminForm';
 import { DbNotice } from '@/components/DbNotice';
 import { SoftSelect } from '@/components/SoftSelect';
 
@@ -357,28 +357,34 @@ export default async function AdminPage({
                             {!s.is_current && (
                               <AdminForm action={setCurrentSemester} showSuccess={false}>
                                 <input type="hidden" name="id" value={s.id} />
-                                <button type="submit" className="btn-outline min-h-11 px-3 py-1.5 text-xs">
+                                <AdminSubmitButton
+                                  pendingLabel="Setting…"
+                                  className="btn-outline min-h-11 px-3 py-1.5 text-xs"
+                                >
                                   Set current
-                                </button>
+                                </AdminSubmitButton>
                               </AdminForm>
                             )}
                             <AdminForm action={togglePeriod} showSuccess={false}>
                               <input type="hidden" name="id" value={s.id} />
                               <input type="hidden" name="open" value={(!semesterIsOpen(s)).toString()} />
-                              <button
-                                type="submit"
+                              <AdminSubmitButton
+                                pendingLabel="Updating…"
                                 className={`${s.is_current ? 'btn' : 'btn-outline'} min-h-11 px-3 py-1.5 text-xs`}
                               >
                                 {semesterIsOpen(s) ? 'Close eval' : 'Force end sem (Open eval)'}
-                              </button>
+                              </AdminSubmitButton>
                             </AdminForm>
                             {s.manual_override !== null && s.opens_at && s.closes_at && (
                               <AdminForm action={togglePeriod} showSuccess={false}>
                                 <input type="hidden" name="id" value={s.id} />
                                 <input type="hidden" name="open" value="auto" />
-                                <button type="submit" className="btn-outline min-h-11 px-3 py-1.5 text-xs">
+                                <AdminSubmitButton
+                                  pendingLabel="Updating…"
+                                  className="btn-outline min-h-11 px-3 py-1.5 text-xs"
+                                >
                                   Use schedule
-                                </button>
+                                </AdminSubmitButton>
                               </AdminForm>
                             )}
                             <AdminDeleteButton table="semesters" id={s.id} />
@@ -451,7 +457,9 @@ export default async function AdminPage({
                   <label className="label" htmlFor="prog-name">Program name</label>
                   <input id="prog-name" name="name" placeholder="BS Information Technology" className="input min-h-11" required />
                 </div>
-                <button type="submit" className="btn min-h-11">Add program</button>
+                <AdminSubmitButton pendingLabel="Adding…" className="btn min-h-11">
+                  Add program
+                </AdminSubmitButton>
               </AdminForm>
             </div>
           </div>
@@ -521,7 +529,9 @@ export default async function AdminPage({
                       required
                     />
                   </div>
-                  <button type="submit" className="btn min-h-11">Add set</button>
+                  <AdminSubmitButton pendingLabel="Adding…" className="btn min-h-11">
+                    Add set
+                  </AdminSubmitButton>
                 </AdminForm>
               )}
             </div>
@@ -592,7 +602,9 @@ export default async function AdminPage({
                   <label className="label" htmlFor="sub-name">Subject title</label>
                   <input id="sub-name" name="name" placeholder="Discrete Structures" className="input min-h-11" required />
                 </div>
-                <button type="submit" className="btn min-h-11">Add subject</button>
+                <AdminSubmitButton pendingLabel="Adding…" className="btn min-h-11">
+                  Add subject
+                </AdminSubmitButton>
               </AdminForm>
             </div>
           </div>
@@ -708,23 +720,12 @@ export default async function AdminPage({
             </div>
             <div className="card">
               <h2 className="mb-3 text-sm font-semibold">Add question</h2>
-              <AdminForm action={createQuestion} className="grid grid-cols-1 gap-3 sm:grid-cols-4 items-end">
-                <div>
-                  <label className="label" htmlFor="q-category">Category</label>
-                  <input id="q-category" name="category" className="input min-h-11" placeholder="Teaching" required />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="label" htmlFor="q-text">Question</label>
-                  <input id="q-text" name="text" className="input min-h-11" placeholder="Explains lessons clearly" required />
-                </div>
-                <div className="flex items-end gap-2">
-                  <div>
-                    <label className="label" htmlFor="q-order">Order</label>
-                    <input id="q-order" name="sort_order" type="number" className="input min-h-11 w-20" defaultValue={10} />
-                  </div>
-                  <button type="submit" className="btn min-h-11">Add question</button>
-                </div>
-              </AdminForm>
+              <AddQuestionForm
+                categories={(questions ?? []).map((q) => q.category)}
+                defaultOrder={
+                  (questions ?? []).reduce((max, q) => Math.max(max, Number(q.sort_order ?? 0)), 0) + 10
+                }
+              />
             </div>
           </div>
         )}

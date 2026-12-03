@@ -13,6 +13,7 @@ import {
   IconWarningCircle,
 } from '@/components/icons';
 import { UserAvatar } from '@/components/UserAvatar';
+import { ButtonContent } from '@/components/LoadingSkeletons';
 import { updateAvatarUrl, updateDisplayName } from '@/lib/actions/auth';
 import { formatYearLevel, resizeAvatarToBlob } from '@/lib/avatar';
 import { formatNameLive } from '@/lib/format-name';
@@ -82,7 +83,7 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
 
   // Avatar & profile form state
   const [avatarUrl, setAvatarUrl] = useState<string | null>(profile.avatarUrl);
-  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState<'upload' | 'remove' | null>(null);
   const [avatarMsg, setAvatarMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const [fullName, setFullName] = useState(profile.fullName);
@@ -120,7 +121,7 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
     if (fileInputRef.current) fileInputRef.current.value = '';
     if (!file || avatarBusy) return;
 
-    setAvatarBusy(true);
+    setAvatarBusy('upload');
     setAvatarMsg(null);
     try {
       const { blob, contentType, ext } = await resizeAvatarToBlob(file);
@@ -167,13 +168,13 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
         text: err instanceof Error ? err.message : 'Could not update profile photo.',
       });
     } finally {
-      setAvatarBusy(false);
+      setAvatarBusy(null);
     }
   }
 
   async function handleRemoveAvatar() {
     if (!avatarUrl || avatarBusy) return;
-    setAvatarBusy(true);
+    setAvatarBusy('remove');
     setAvatarMsg(null);
     try {
       const res = await updateAvatarUrl(null);
@@ -187,7 +188,7 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
     } catch {
       setAvatarMsg({ type: 'err', text: 'Could not remove profile photo.' });
     } finally {
-      setAvatarBusy(false);
+      setAvatarBusy(null);
     }
   }
 
@@ -391,19 +392,23 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  disabled={avatarBusy}
-                  className="btn-outline min-h-11 px-3.5 py-2 text-xs"
+                  disabled={Boolean(avatarBusy)}
+                  className="btn-outline min-h-11 px-3.5 py-2 text-xs inline-flex items-center justify-center gap-1.5"
                 >
-                  {avatarBusy ? 'Uploading…' : avatarUrl ? 'Change photo' : 'Upload photo'}
+                  <ButtonContent busy={avatarBusy === 'upload'} busyLabel="Uploading…">
+                    {avatarUrl ? 'Change photo' : 'Upload photo'}
+                  </ButtonContent>
                 </button>
                 {avatarUrl && (
                   <button
                     type="button"
                     onClick={handleRemoveAvatar}
-                    disabled={avatarBusy}
-                    className="min-h-11 rounded-lg border border-transparent px-3 py-2 text-xs font-medium text-negative hover:bg-negative/10 disabled:opacity-50"
+                    disabled={Boolean(avatarBusy)}
+                    className="min-h-11 inline-flex items-center justify-center gap-1.5 rounded-lg border border-transparent px-3 py-2 text-xs font-medium text-negative hover:bg-negative/10 disabled:opacity-50"
                   >
-                    Remove
+                    <ButtonContent busy={avatarBusy === 'remove'} busyLabel="Removing…">
+                      Remove
+                    </ButtonContent>
                   </button>
                 )}
               </div>
@@ -431,8 +436,8 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
 
           <StatusAlert msg={nameMsg} />
 
-          <button type="submit" className="btn" disabled={nameBusy || !nameDirty}>
-            {nameBusy ? 'Saving…' : 'Save name'}
+          <button type="submit" className="btn inline-flex items-center justify-center gap-1.5" disabled={nameBusy || !nameDirty}>
+            <ButtonContent busy={nameBusy} busyLabel="Saving…">Save name</ButtonContent>
           </button>
         </form>
 
@@ -561,9 +566,9 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
               type="button"
               onClick={handleTestNotification}
               disabled={notifBusy}
-              className="btn-outline"
+              className="btn-outline inline-flex items-center justify-center gap-1.5"
             >
-              {notifBusy ? 'Sending…' : 'Send test notification'}
+              <ButtonContent busy={notifBusy} busyLabel="Sending…">Send test notification</ButtonContent>
             </button>
           </div>
         ) : permission === 'denied' ? (
@@ -668,16 +673,16 @@ export function SettingsClient({ profile }: { profile: SettingsProfile }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-            <button type="submit" className="btn" disabled={pwBusy}>
-              {pwBusy ? 'Updating…' : 'Update password'}
+            <button type="submit" className="btn inline-flex items-center justify-center gap-1.5" disabled={pwBusy}>
+              <ButtonContent busy={pwBusy} busyLabel="Updating…">Update password</ButtonContent>
             </button>
             <button
               type="button"
               onClick={handleSignOutOtherDevices}
               disabled={signOutOthersBusy}
-              className="btn-outline"
+              className="btn-outline inline-flex items-center justify-center gap-1.5"
             >
-              {signOutOthersBusy ? 'Signing out…' : 'Sign out other devices'}
+              <ButtonContent busy={signOutOthersBusy} busyLabel="Signing out…">Sign out other devices</ButtonContent>
             </button>
           </div>
         </form>

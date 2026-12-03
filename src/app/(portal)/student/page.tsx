@@ -13,7 +13,7 @@ import {
 } from '@/components/icons';
 import { DbNotice } from '@/components/DbNotice';
 import { NotificationWatcher } from '@/components/NotificationWatcher';
-import { DeviceRemindersCard, JoinClassByCodeCard, ReceiptLookupCard } from '@/components/StudentDashboardWidgets';
+import { DeviceRemindersCard, JoinClassByCodeCard, ReceiptLookupCard, SubmittedBanner } from '@/components/StudentDashboardWidgets';
 import { StudentPortalTabs, StudentViewLink } from '@/components/StudentPortalTabs';
 
 export const dynamic = 'force-dynamic';
@@ -313,31 +313,7 @@ export default async function StudentPage({
         pendingCount={pending.length}
         closesAt={semester?.closes_at ?? null}
       />
-      {submitted === '1' && (
-        <div className="rounded-2xl border border-positive/30 bg-positive/10 p-4 text-sm text-positive flex items-start gap-3">
-          <IconSealCheck className="h-5 w-5 shrink-0 mt-0.5" />
-          <div className="flex-1 min-w-0">
-            <div className="font-bold text-foreground">Evaluation submitted</div>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Your ratings are recorded and your comment is stored without any link to your account.
-            </p>
-            {hash && (
-              <div className="mt-2 rounded-lg bg-card border border-positive/20 px-3 py-1.5 text-[11px] text-foreground break-all">
-                <span className="text-muted-foreground mr-1.5">Confirmation code:</span>
-                {hash}
-              </div>
-            )}
-            {receiptId && (
-              <Link
-                href={`/verify/${receiptId}`}
-                className="mt-2 inline-block text-xs font-semibold text-primary hover:underline"
-              >
-                View confirmation receipt
-              </Link>
-            )}
-          </div>
-        </div>
-      )}
+      {submitted === '1' && <SubmittedBanner hash={hash} receiptId={receiptId} />}
 
       <StudentPortalTabs
         initialView={activeView}

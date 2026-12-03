@@ -20,6 +20,7 @@ import {
   resolveLoginEmail,
 } from '@/lib/actions/auth';
 import { SoftSelect } from '@/components/SoftSelect';
+import { ButtonContent } from '@/components/LoadingSkeletons';
 import { formatNameLive } from '@/lib/format-name';
 import {
   formatAuthRateLimitError,
@@ -819,13 +820,11 @@ export function AuthCard({
                 type="button"
                 onClick={handleResendCode}
                 disabled={resendBusy || busy || resendCooldown > 0}
-                className="rounded-md px-1.5 py-0.5 text-xs font-medium text-primary underline-offset-4 hover:underline disabled:opacity-60"
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-primary underline-offset-4 hover:underline disabled:opacity-60"
               >
-                {resendBusy
-                  ? 'Sending…'
-                  : resendCooldown > 0
-                  ? `Resend in ${resendCooldown}s`
-                  : 'Resend code'}
+                <ButtonContent busy={resendBusy} busyLabel="Sending…">
+                  {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}
+                </ButtonContent>
               </button>
             </div>
             <input
@@ -893,34 +892,37 @@ export function AuthCard({
               <IconArrowLeft className="h-4 w-4" />
               <span>Back</span>
             </button>
-            <button type="submit" className="btn flex-1" disabled={busy}>
-              {mode === 'signup'
-                ? signupStep === 2
-                  ? busy
-                    ? 'Sending code…'
-                    : 'Send verification code'
-                  : busy
-                  ? 'Verifying…'
-                  : 'Verify & create account'
-                : busy
-                ? 'Resetting password…'
-                : 'Verify & reset password'}
+            <button type="submit" className="btn flex-1 inline-flex items-center justify-center gap-1.5" disabled={busy}>
+              <ButtonContent
+                busy={busy}
+                busyLabel={
+                  mode === 'signup'
+                    ? signupStep === 2
+                      ? 'Sending code…'
+                      : 'Verifying…'
+                    : 'Resetting password…'
+                }
+              >
+                {mode === 'signup'
+                  ? signupStep === 2
+                    ? 'Send verification code'
+                    : 'Verify & create account'
+                  : 'Verify & reset password'}
+              </ButtonContent>
             </button>
           </div>
         ) : (
           <div className="pt-1">
-            <button type="submit" className="btn w-full" disabled={busy}>
-              {busy
-                ? mode === 'forgot'
-                  ? 'Sending code…'
-                  : 'Signing in…'
-                : mode === 'signup'
-                ? 'Continue'
-                : mode === 'forgot'
-                ? 'Send reset code'
-                : portal === 'student'
-                ? 'Sign in to Student Portal'
-                : 'Sign in to Staff Portal'}
+            <button type="submit" className="btn w-full inline-flex items-center justify-center gap-1.5" disabled={busy}>
+              <ButtonContent busy={busy} busyLabel={mode === 'forgot' ? 'Sending code…' : 'Signing in…'}>
+                {mode === 'signup'
+                  ? 'Continue'
+                  : mode === 'forgot'
+                  ? 'Send reset code'
+                  : portal === 'student'
+                  ? 'Sign in to Student Portal'
+                  : 'Sign in to Staff Portal'}
+              </ButtonContent>
             </button>
           </div>
         )}

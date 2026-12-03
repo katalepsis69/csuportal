@@ -4,7 +4,7 @@ import React, { useActionState, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AdminDeleteButton } from '@/components/AdminForm';
-import { SpinnerIcon } from '@/components/LoadingSkeletons';
+import { ButtonContent } from '@/components/LoadingSkeletons';
 import { SoftSelect } from '@/components/SoftSelect';
 import type { AssignmentRowItem } from '@/components/dashboard/AdminAssignmentsTable';
 import { IconSearchLine } from '@/components/dashboard/StaffScaffold';
@@ -112,6 +112,7 @@ export function AdminEnrollPanel({
   const [programId, setProgramId] = useState('');
   const [yearLevel, setYearLevel] = useState('');
   const [sectionId, setSectionId] = useState('');
+  const [matchStudentFilter, setMatchStudentFilter] = useState(false);
   const [studentQuery, setStudentQuery] = useState('');
   const [classQuery, setClassQuery] = useState('');
   const [selectedStudentIds, setSelectedStudentIds] = useState<Set<string>>(() => new Set());
@@ -156,15 +157,69 @@ export function AdminEnrollPanel({
     });
   }, [enrollments, tableSearch, tableScope, currentSemesterId]);
 
-  const scopedSections = useMemo(
-    () =>
-      sections.filter((sec) => {
-        if (programId && sec.program_id !== programId) return false;
-        if (yearLevel && String(sec.year_level) !== yearLevel) return false;
-        return true;
-      }),
-    [sections, programId, yearLevel],
+  const sectionById = useMemo(
+    () => new Map(sections.map((sec) => [sec.id, sec])),
+    [sections],
   );
+
+  const counts = useMemo(() => {
+    const stuBySec = new Map<string, number>();
+    const stuByProg = new Map<string, number>();
+    for (const s of students) {
+      if (s.section_id) stuBySec.set(s.section_id, (stuBySec.get(s.section_id) ?? 0) + 1);
+      if (s.program_id) stuByProg.set(s.program_id, (stuByProg.get(s.program_id) ?? 0) + 1);
+    }
+    const clsBySec = new Map<string, number>();
+    const clsByProg = new Map<string, number>();
+    for (const a of assigns) {
+      if (semesterId && a.semester_id !== semesterId) continue;
+      clsBySec.set(a.section_id, (clsBySec.get(a.section_id) ?? 0) + 1);
+      const secProgId = sectionById.get(a.section_id)?.program_id ?? null;
+      if (secProgId) clsByProg.set(secProgId, (clsByProg.get(secProgId) ?? 0) + 1);
+    }
+    return { stuBySec, stuByProg, clsBySec, clsByProg };
+  }, [students, assigns, semesterId, sectionById]);
+
+  const scopedSections = useMemo(() => {
+    const matching = sections.filter((sec) => {
+      if (programId && sec.program_id !== programId) return false;
+      if (yearLevel && String(sec.year_level) !== yearLevel) return false;
+      return true;
+    });
+    const populated = matching.filter(
+      (sec) => (counts.stuBySec.get(sec.id) ?? 0) > 0 || (counts.clsBySec.get(sec.id) ?? 0) > 0,
+    );
+    return populated.length > 0 ? populated : matching;
+  }, [sections, programId, yearLevel, counts]);
+
+  const handleProgramChange = (nextProgramId: string) => {
+    setProgramId(nextProgramId);
+    if (sectionId) {
+      const sec = sectionById.get(sectionId);
+      if (nextProgramId && sec && sec.program_id !== nextProgramId) {
+        setSectionId('');
+      }
+    }
+  };
+
+  const handleYearChange = (nextYearLevel: string) => {
+    setYearLevel(nextYearLevel);
+    if (sectionId) {
+      const sec = sectionById.get(sectionId);
+      if (nextYearLevel && sec && String(sec.year_level) !== nextYearLevel) {
+        setSectionId('');
+      }
+    }
+  };
+
+  const handleSetChange = (nextSectionId: string) => {
+    setSectionId(nextSectionId);
+    if (!nextSectionId) return;
+    const sec = sectionById.get(nextSectionId);
+    if (!sec) return;
+    if (sec.program_id) setProgramId(sec.program_id);
+    if (sec.year_level != null) setYearLevel(String(sec.year_level));
+  };
 
   const filteredStudents = useMemo(() => {
     const q = studentQuery.trim().toLowerCase();
@@ -182,22 +237,48 @@ export function AdminEnrollPanel({
   const filteredClasses = useMemo(() => {
     const q = classQuery.trim().toLowerCase();
     const selectedProgCode = programs.find((p) => p.id === programId)?.code ?? null;
-    const selectedSec = sections.find((sec) => sec.id === sectionId) ?? null;
+    const selectedSec = sectionId ? (sectionById.get(sectionId) ?? null) : null;
 
-    return assigns.filter((a) => {
+    const list = assigns.filter((a) => {
       if (semesterId && a.semester_id !== semesterId) return false;
-      if (selectedProgCode && a.section?.program?.code && a.section.program.code !== selectedProgCode) {
-        return false;
+      if (matchStudentFilter) {
+        if (selectedProgCode && a.section?.program?.code && a.section.program.code !== selectedProgCode) {
+          return false;
+        }
+        if (yearLevel && a.section?.year_level && String(a.section.year_level) !== yearLevel) {
+          return false;
+        }
+        if (selectedSec && a.section_id !== selectedSec.id) return false;
       }
-      if (yearLevel && a.section?.year_level && String(a.section.year_level) !== yearLevel) {
-        return false;
-      }
-      if (selectedSec && a.section_id !== selectedSec.id) return false;
       if (!q) return true;
       const hay = `${a.subject?.code ?? ''} ${a.subject?.name ?? ''} ${a.section?.program?.code ?? ''} ${a.section?.year_level ?? ''}-${a.section?.name ?? ''} ${a.faculty?.full_name ?? ''}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [assigns, semesterId, programId, yearLevel, sectionId, classQuery, programs, sections]);
+
+    if (!matchStudentFilter && (programId || yearLevel || sectionId)) {
+      const score = (a: AssignmentRowItem) => {
+        if (selectedSec && a.section_id === selectedSec.id) return 0;
+        const progMatch = selectedProgCode && a.section?.program?.code === selectedProgCode;
+        const yearMatch = yearLevel && String(a.section?.year_level ?? '') === yearLevel;
+        if (progMatch && yearMatch) return 1;
+        if (progMatch) return 2;
+        if (yearMatch) return 3;
+        return 4;
+      };
+      return [...list].sort((a, b) => score(a) - score(b));
+    }
+    return list;
+  }, [
+    assigns,
+    semesterId,
+    programId,
+    yearLevel,
+    sectionId,
+    matchStudentFilter,
+    classQuery,
+    programs,
+    sectionById,
+  ]);
 
   function toggleStudent(id: string) {
     setSelectedStudentIds((prev) => {
@@ -419,13 +500,23 @@ export function AdminEnrollPanel({
                 <SoftSelect
                   id="enr-program"
                   value={programId}
-                  onValueChange={(val) => {
-                    setProgramId(val);
-                    setSectionId('');
-                  }}
+                  onValueChange={handleProgramChange}
                   options={[
                     { value: '', label: 'All programs' },
-                    ...programs.map((p) => ({ value: p.id, label: `${p.code} — ${p.name}` })),
+                    ...programs.map((p) => {
+                      const stu = counts.stuByProg.get(p.id) ?? 0;
+                      const cls = counts.clsByProg.get(p.id) ?? 0;
+                      const detail = [
+                        stu > 0 ? `${stu} stu` : '',
+                        cls > 0 ? `${cls} cls` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ');
+                      return {
+                        value: p.id,
+                        label: detail ? `${p.code} — ${p.name} (${detail})` : `${p.code} — ${p.name}`,
+                      };
+                    }),
                   ]}
                 />
               </div>
@@ -434,10 +525,7 @@ export function AdminEnrollPanel({
                 <SoftSelect
                   id="enr-year"
                   value={yearLevel}
-                  onValueChange={(val) => {
-                    setYearLevel(val);
-                    setSectionId('');
-                  }}
+                  onValueChange={handleYearChange}
                   options={YEAR_OPTIONS}
                 />
               </div>
@@ -446,15 +534,26 @@ export function AdminEnrollPanel({
                 <SoftSelect
                   id="enr-set"
                   value={sectionId}
-                  onValueChange={setSectionId}
+                  onValueChange={handleSetChange}
                   options={[
                     { value: '', label: 'All sets' },
-                    ...scopedSections.map((sec) => ({
-                      value: sec.id,
-                      label: sec.program?.code
+                    ...scopedSections.map((sec) => {
+                      const name = sec.program?.code
                         ? `${sec.program.code} ${sec.year_level}-${sec.name}`
-                        : `${sec.year_level}-${sec.name}`,
-                    })),
+                        : `${sec.year_level}-${sec.name}`;
+                      const stu = counts.stuBySec.get(sec.id) ?? 0;
+                      const cls = counts.clsBySec.get(sec.id) ?? 0;
+                      const detail = [
+                        stu > 0 ? `${stu} stu` : '',
+                        cls > 0 ? `${cls} cls` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ');
+                      return {
+                        value: sec.id,
+                        label: detail ? `${name} (${detail})` : name,
+                      };
+                    }),
                   ]}
                 />
               </div>
@@ -600,11 +699,36 @@ export function AdminEnrollPanel({
                   />
                 </div>
 
+                {(programId || yearLevel || sectionId) && (
+                  <label className="flex items-center gap-2 text-[11px] font-medium text-muted-foreground cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={matchStudentFilter}
+                      onChange={(e) => setMatchStudentFilter(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded accent-primary"
+                    />
+                    Only show classes matching student Program / Year / Set filter
+                  </label>
+                )}
+
                 <div className="max-h-72 overflow-y-auto rounded-xl border border-border bg-card divide-y divide-border">
                   {filteredClasses.length === 0 ? (
-                    <p className="p-4 text-center text-xs text-muted-foreground">
-                      No classes match the selected semester and filters.
-                    </p>
+                    <div className="p-4 text-center space-y-2">
+                      <p className="text-xs text-muted-foreground">
+                        {matchStudentFilter
+                          ? 'No classes match the selected Program / Year / Set filter in this semester.'
+                          : 'No classes match the selected semester and search.'}
+                      </p>
+                      {matchStudentFilter && (
+                        <button
+                          type="button"
+                          onClick={() => setMatchStudentFilter(false)}
+                          className="text-xs font-semibold text-primary hover:underline"
+                        >
+                          Show all classes in this semester
+                        </button>
+                      )}
+                    </div>
                   ) : (
                     filteredClasses.map((a) => {
                       const checked = selectedClassIds.has(a.id);
@@ -671,13 +795,13 @@ export function AdminEnrollPanel({
               <button
                 type="submit"
                 disabled={pending || studentCount === 0 || classCount === 0}
-                className="btn min-h-11"
+                className="btn min-h-11 inline-flex items-center justify-center gap-1.5"
               >
-                {pending
-                  ? 'Enrolling…'
-                  : studentCount === 0 || classCount === 0
+                <ButtonContent busy={pending} busyLabel="Enrolling…">
+                  {studentCount === 0 || classCount === 0
                     ? 'Select students and classes'
                     : `Enroll ${studentCount} student${studentCount === 1 ? '' : 's'} in ${classCount} class${classCount === 1 ? '' : 'es'}`}
+                </ButtonContent>
               </button>
             </div>
 
@@ -689,12 +813,6 @@ export function AdminEnrollPanel({
             {state?.ok && !pending && (
               <p role="status" className="text-xs font-medium text-positive">
                 {state.message ?? 'Enrolled.'}
-              </p>
-            )}
-            {pending && (
-              <p role="status" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <SpinnerIcon className="h-3.5 w-3.5 text-primary" />
-                <span>Saving enrollments…</span>
               </p>
             )}
           </form>

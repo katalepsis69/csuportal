@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { ButtonContent } from '@/components/LoadingSkeletons';
 
 export default function UpdatePasswordPage() {
   const router = useRouter();
@@ -117,8 +118,8 @@ export default function UpdatePasswordPage() {
                 autoComplete="new-password"
               />
             </div>
-            <button type="submit" className="btn w-full" disabled={busy}>
-              {busy ? 'Updating…' : 'Update password'}
+            <button type="submit" className="btn w-full inline-flex items-center justify-center gap-1.5" disabled={busy}>
+              <ButtonContent busy={busy} busyLabel="Updating…">Update password</ButtonContent>
             </button>
           </form>
         )}

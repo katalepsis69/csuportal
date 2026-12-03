@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { AdminForm } from '@/components/AdminForm';
+import { AdminForm, AdminSubmitButton } from '@/components/AdminForm';
 import { SoftSelect } from '@/components/SoftSelect';
 import { formatNameLive } from '@/lib/format-name';
 import { createStaffAccount } from '@/lib/actions/admin';
@@ -196,9 +196,9 @@ export function StaffProvisionCard({
           <span className="text-xs text-muted-foreground">
             Check exact classes from the instructor&apos;s teaching load, or leave unchecked and assign later under Assignments.
           </span>
-          <button type="submit" className="btn min-h-11 px-4 py-2 text-xs">
+          <AdminSubmitButton pendingLabel="Creating…" className="btn min-h-11 px-4 py-2 text-xs">
             Create staff account
-          </button>
+          </AdminSubmitButton>
         </div>
       </AdminForm>
     </div>

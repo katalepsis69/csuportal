@@ -228,3 +228,23 @@ export function findMatchingWordIndexes(
   }
   return [...matched];
 }
+
+/** Joins an inclusive word range between two segment indexes into a normalized phrase and span count. */
+export function sliceWordPhrase(
+  segments: CommentSegment[],
+  wordIndexes: number[],
+  segIdxA: number,
+  segIdxB: number,
+): { segIdx: number; spanCount: number; term: string } | null {
+  const posA = wordIndexes.indexOf(segIdxA);
+  const posB = wordIndexes.indexOf(segIdxB);
+  if (posA < 0 || posB < 0) return null;
+  const start = Math.min(posA, posB);
+  const end = Math.max(posA, posB);
+  const picked = wordIndexes.slice(start, end + 1);
+  return {
+    segIdx: picked[0],
+    spanCount: picked.length,
+    term: picked.map((i) => segments[i].normalized).join(' '),
+  };
+}

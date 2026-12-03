@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { AdminForm } from '@/components/AdminForm';
+import { AdminForm, AdminSubmitButton } from '@/components/AdminForm';
 import type { AdminActionResult } from '@/lib/actions/admin';
 
 export function AdminCsvImportCard({
@@ -53,9 +53,9 @@ export function AdminCsvImportCard({
             />
           </div>
         </div>
-        <button type="submit" className="btn min-h-11 px-4 py-2 text-xs">
+        <AdminSubmitButton pendingLabel="Importing…" className="btn min-h-11 px-4 py-2 text-xs">
           Import CSV
-        </button>
+        </AdminSubmitButton>
       </AdminForm>
     </div>
   );

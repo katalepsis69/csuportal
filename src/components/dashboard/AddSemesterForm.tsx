@@ -2,6 +2,7 @@
 
 import React, { useActionState, useState } from 'react';
 import { createSemester, type AdminActionResult } from '@/lib/actions/admin';
+import { ButtonContent } from '@/components/LoadingSkeletons';
 import { SoftSelect } from '@/components/SoftSelect';
 
 type WindowPreset = 'closed' | '7d' | '14d' | 'custom';
@@ -101,8 +102,14 @@ export function AddSemesterForm({
       </div>
 
       <div className="flex items-end">
-        <button type="submit" disabled={pending} className="btn min-h-11 w-full sm:w-auto px-5">
-          {pending ? 'Adding…' : 'Add semester'}
+        <button
+          type="submit"
+          disabled={pending}
+          className="btn min-h-11 w-full sm:w-auto px-5 inline-flex items-center justify-center gap-1.5"
+        >
+          <ButtonContent busy={pending} busyLabel="Adding…">
+            Add semester
+          </ButtonContent>
         </button>
       </div>
 
