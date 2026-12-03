@@ -161,10 +161,17 @@ export async function createOpenClass(opts = {}) {
 
 /** Deletes a createOpenClass() bundle. Run AFTER cleanupTestStudent (FK order). */
 export async function cleanupOpenClass(h) {
-  await admin.from('section_subjects').delete().eq('id', h.classId);
-  await admin.from('sections').delete().eq('id', h.sectionId);
-  await admin.from('subjects').delete().eq('id', h.subjectId);
-  await admin.from('semesters').delete().eq('id', h.semesterId);
-  await admin.from('programs').delete().eq('id', h.programId);
-  if (h.profileCreated) await admin.from('profiles').delete().eq('id', h.facultyId);
+  const must = async (label, res) => {
+    if (res.error) throw new Error(`cleanupOpenClass ${label}: ${res.error.message}`);
+  };
+  await must('class_join_codes', await admin.from('class_join_codes').delete().eq('section_subject_id', h.classId));
+  await must('drafts', await admin.from('drafts').delete().eq('section_subject_id', h.classId));
+  await must('enrollments', await admin.from('enrollments').delete().eq('section_subject_id', h.classId));
+  await must('evaluations', await admin.from('evaluations').delete().eq('section_subject_id', h.classId));
+  await must('section_subjects', await admin.from('section_subjects').delete().eq('id', h.classId));
+  await must('sections', await admin.from('sections').delete().eq('id', h.sectionId));
+  await must('subjects', await admin.from('subjects').delete().eq('id', h.subjectId));
+  await must('semesters', await admin.from('semesters').delete().eq('id', h.semesterId));
+  await must('programs', await admin.from('programs').delete().eq('id', h.programId));
+  if (h.profileCreated) await must('profiles', await admin.from('profiles').delete().eq('id', h.facultyId));
 }

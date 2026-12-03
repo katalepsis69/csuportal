@@ -289,8 +289,9 @@ test('rpc_faculty_overview separates per_subject by semester and lists 0-eval cl
       'per_subject rows must include academic_year, term, and 0-eval classes',
     );
   } finally {
-    await cleanupOpenClass(cls1);
+    // cls2.classId was repointed to cls1.subjectId above, so clean cls2 before cls1.
     await cleanupOpenClass(cls2);
+    await cleanupOpenClass(cls1);
     await cleanupTestUser(faculty.id);
   }
 });
