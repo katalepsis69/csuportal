@@ -8,7 +8,7 @@ import {
   saveSentimentTermsBatch,
   suggestCommentSentiment,
 } from '@/lib/actions/sentiment';
-import { splitCommentSegments } from '@/lib/sentiment';
+import { findMatchingWordIndexes, splitCommentSegments } from '@/lib/sentiment';
 import type { CommentRow, SentimentDictionary, SentimentLabel } from '@/lib/types';
 
 export type ReviewCommentItem = CommentRow & {
@@ -67,11 +67,17 @@ export function CommentReviewCard({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  const [currentLabel, setCurrentLabel] = useState<SentimentLabel>(comment.label ?? 'neutral');
-  const [reviewedAt, setReviewedAt] = useState<string | null>(comment.reviewed_at ?? null);
-  const [suggestedLabel, setSuggestedLabel] = useState<SentimentLabel | null>(
-    comment.suggested_label ?? null,
-  );
+  const propSig = `${comment.id ?? ''}:${comment.label ?? ''}:${comment.reviewed_at ?? ''}:${comment.suggested_label ?? ''}`;
+  const [reviewOverride, setReviewOverride] = useState<{
+    sig: string;
+    label: SentimentLabel;
+    reviewedAt: string | null;
+    suggestedLabel: SentimentLabel | null;
+  } | null>(null);
+  const activeOverride = reviewOverride?.sig === propSig ? reviewOverride : null;
+  const currentLabel = activeOverride?.label ?? comment.label ?? 'neutral';
+  const reviewedAt = activeOverride ? activeOverride.reviewedAt : (comment.reviewed_at ?? null);
+  const suggestedLabel = activeOverride ? activeOverride.suggestedLabel : (comment.suggested_label ?? null);
   const [suggestOpen, setSuggestOpen] = useState(false);
 
   // Multi-word sticky queue state (Dean mode)
@@ -118,9 +124,16 @@ export function CommentReviewCard({
 
   const stagedBySegIdx = useMemo(() => {
     const map = new Map<number, StagedWordItem>();
-    for (const item of stagedItems) map.set(item.segIdx, item);
+    for (const item of stagedItems) {
+      const matches = findMatchingWordIndexes(segments, wordIndexes, item.term);
+      if (matches.length === 0) {
+        map.set(item.segIdx, item);
+        continue;
+      }
+      for (const idx of matches) map.set(idx, item);
+    }
     return map;
-  }, [stagedItems]);
+  }, [stagedItems, segments, wordIndexes]);
 
   const handleWordClick = (segIdx: number) => {
     if (mode !== 'dean' || !dictionary || dictionary.languages.length === 0) return;
@@ -128,16 +141,18 @@ export function CommentReviewCard({
     if (!seg?.isWord) return;
     setFeedback(null);
 
-    const existingStaged = stagedItems.find((item) => item.segIdx === segIdx);
+    const existingStaged =
+      stagedBySegIdx.get(segIdx) ??
+      stagedItems.find((item) => item.term.trim().toLowerCase() === seg.normalized);
     if (existingStaged) {
       setActiveKey(existingStaged.key);
       return;
     }
 
     const known = knownTermMap.get(seg.normalized);
-    // Keep sticky Polarity + Language once the Dean has started picking words, falling back to known dictionary match for the first pick.
+    // Keep sticky polarity for rapid tagging, but preserve a known word's existing language so we update in-place instead of duplicating across languages.
     const nextPolarity = stagedItems.length > 0 ? stickyPolarity : (known?.polarity ?? stickyPolarity);
-    const nextLangId = stagedItems.length > 0 ? effectiveStickyLangId : (known?.languageId ?? effectiveStickyLangId);
+    const nextLangId = known?.languageId ?? effectiveStickyLangId;
     const key = `${segIdx}`;
     setStagedItems((prev) => [
       ...prev,
@@ -192,10 +207,13 @@ export function CommentReviewCard({
         setFeedback({ tone: 'negative', text: res.error });
         return;
       }
-      setCurrentLabel(target);
+      setReviewOverride({
+        sig: propSig,
+        label: target,
+        reviewedAt: new Date().toISOString(),
+        suggestedLabel: null,
+      });
       setStickyPolarity(target);
-      setReviewedAt(new Date().toISOString());
-      setSuggestedLabel(null);
       setFeedback({ tone: target, text: `Marked ${LABEL_TEXT[target]}` });
       onReviewed?.(comment.id!, target);
       router.refresh();
@@ -211,7 +229,12 @@ export function CommentReviewCard({
         setFeedback({ tone: 'negative', text: res.error });
         return;
       }
-      setSuggestedLabel(target);
+      setReviewOverride({
+        sig: propSig,
+        label: currentLabel,
+        reviewedAt,
+        suggestedLabel: target,
+      });
       setSuggestOpen(false);
       setFeedback({ tone: target, text: `Suggested ${LABEL_TEXT[target]} to Dean` });
       router.refresh();
@@ -295,7 +318,7 @@ export function CommentReviewCard({
               const staged = stagedBySegIdx.get(idx);
               const known = knownTermMap.get(seg.normalized);
               const polarity = staged?.polarity ?? known?.polarity ?? null;
-              const isFocused = activeItem?.segIdx === idx;
+              const isFocused = staged != null && staged.key === activeItem?.key;
 
               const polarityClasses =
                 polarity === 'positive'

@@ -175,8 +175,20 @@ test('security and completion invariants: auth callback, password reset, enrollm
     'update-password route must exist to complete forgot-password flow');
 
   const adminPage = read('src/app/(portal)/admin/page.tsx');
-  assert.ok(adminPage.includes('table="enrollments"'), 'admin enrollments tab must allow deleting enrollments');
-  assert.ok(adminPage.includes('No enrollments yet'), 'admin enrollments tab must render an explicit empty state');
+  const enrollPanel = read('src/components/dashboard/AdminEnrollPanel.tsx');
+  assert.ok(adminPage.includes('AdminEnrollPanel'), 'admin enrollments tab must render AdminEnrollPanel');
+  assert.ok(enrollPanel.includes('table="enrollments"'), 'admin enrollments tab must allow deleting enrollments');
+  assert.ok(enrollPanel.includes('No enrollments yet'), 'admin enrollments tab must render an explicit empty state');
+  assert.ok(
+    enrollPanel.includes('SemesterBadge') &&
+      enrollPanel.includes('All semesters') &&
+      enrollPanel.includes('Current only') &&
+      enrollPanel.includes('Not current') &&
+      enrollPanel.includes('No set assigned') &&
+      enrollPanel.includes('name="student_ids"') &&
+      enrollPanel.includes('name="section_subject_ids"'),
+    'AdminEnrollPanel must support batch student/class selection, student program/set tags, and Current/Not current semester highlights & filters',
+  );
 
   const reportsPage = read('src/app/(portal)/reports/page.tsx');
   assert.ok(reportsPage.includes('is_current'), 'reports must resolve Current semester selection');
@@ -370,12 +382,18 @@ test('dead-end and UI regression guards: views, Escape, empty semesters, wrappin
   );
   assert.ok(
     reviewCard.includes('splitCommentSegments') &&
+      reviewCard.includes('findMatchingWordIndexes') &&
       reviewCard.includes('Add word or phrase to sentiment dictionary') &&
       reviewCard.includes('saveSentimentTermsBatch') &&
       reviewCard.includes('toneTextClass') &&
       reviewCard.includes('suggestCommentSentiment') &&
       reviewCard.includes('reviewCommentSentiment'),
-    'CommentReviewCard must support batch click-a-word dictionary additions, polarity colorization, Dean label verification, and Faculty suggestions',
+    'CommentReviewCard must support batch click-a-word dictionary additions (matching repeated words), polarity colorization, Dean label verification, and Faculty suggestions',
+  );
+  assert.ok(
+    sentimentActions.includes('rescoreUnreviewedComments') &&
+      read('src/components/EvalForm.tsx').includes("from('sentiment_terms')"),
+    'Dictionary edits must rescore unreviewed comments and EvalForm must load live sentiment_terms',
   );
   assert.ok(
     sentimentActions.includes("requireRole('faculty')") &&

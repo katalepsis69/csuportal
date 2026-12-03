@@ -45,7 +45,11 @@ export function DeanFacultyTable({
 }) {
   const [search, setSearch] = useState('');
   const [flaggedOnly, setFlaggedOnly] = useState(false);
-  const [selected, setSelected] = useState<DeanFacultyRow | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = useMemo(
+    () => faculty.find((f) => f.id === selectedId) ?? null,
+    [faculty, selectedId],
+  );
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim();
@@ -116,14 +120,14 @@ export function DeanFacultyTable({
                 return (
                   <tr
                     key={f.id}
-                    onClick={() => setSelected(f)}
+                    onClick={() => setSelectedId(f.id)}
                     role="button"
                     tabIndex={0}
                     aria-pressed={isSelected}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        setSelected(f);
+                        setSelectedId(f.id);
                       }
                     }}
                     className={`transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
@@ -212,7 +216,7 @@ export function DeanFacultyTable({
         academicYear={academicYear}
         term={term}
         dictionary={dictionary}
-        onClose={() => setSelected(null)}
+        onClose={() => setSelectedId(null)}
       />
     </>
   );

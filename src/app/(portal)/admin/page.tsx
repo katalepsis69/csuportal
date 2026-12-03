@@ -3,7 +3,6 @@ import { createClient } from '@/lib/supabase/server';
 import { getSemesters, getSentimentDictionary } from '@/lib/cache';
 import { requireRole } from '@/lib/auth';
 import {
-  createEnrollment,
   createProgram,
   createQuestion,
   createSection,
@@ -29,6 +28,7 @@ import {
   AdminSubjectsTable,
 } from '@/components/dashboard/AdminCatalogTables';
 import { AdminCsvImportCard } from '@/components/dashboard/AdminCsvImportCard';
+import { AdminEnrollPanel, type EnrollmentListRow } from '@/components/dashboard/AdminEnrollPanel';
 import { AdminUsersTable, type UserRow } from '@/components/dashboard/AdminUsersTable';
 import { SentimentDictionaryCard } from '@/components/dashboard/SentimentDictionaryCard';
 import { StaffProvisionCard } from '@/components/dashboard/StaffProvisionCard';
@@ -66,7 +66,7 @@ export default async function AdminPage({
 
   const supabase = await createClient();
   const needSections = tab === 'users' || tab === 'sections' || tab === 'assignments' || tab === 'enrollments';
-  const needPrograms = tab === 'users' || tab === 'programs' || tab === 'sections' || tab === 'subjects';
+  const needPrograms = tab === 'users' || tab === 'programs' || tab === 'sections' || tab === 'subjects' || tab === 'enrollments';
   const needSubjects = tab === 'users' || tab === 'subjects' || tab === 'assignments';
   const needAssignments = tab === 'users' || tab === 'assignments' || tab === 'enrollments';
 
@@ -115,7 +115,7 @@ export default async function AdminPage({
       ? supabase
           .from('enrollments')
           .select(
-            'id, student:profiles(full_name, student_no), section_subject:section_subjects(semester_id, semester:semesters(academic_year, term), section:sections(year_level, name, program:programs(code)), subject:subjects(code, name), faculty:profiles(full_name))',
+            'id, student_id, section_subject_id, student:profiles(full_name, student_no, year_level, program:programs(code), section:sections(year_level, name)), section_subject:section_subjects(semester_id, semester:semesters(academic_year, term), section:sections(year_level, name, program:programs(code)), subject:subjects(code, name), faculty:profiles(full_name))',
           )
           .order('created_at', { ascending: false })
           .limit(500)
@@ -189,17 +189,7 @@ export default async function AdminPage({
     year_level?: number | null;
     program?: { code: string } | null;
   }[];
-  const enrollmentsList = (enrollmentsRes.data ?? []) as unknown as {
-    id: string;
-    student: { full_name: string; student_no: string | null } | null;
-    section_subject: {
-      semester_id: string;
-      semester: { academic_year: string; term: string } | null;
-      section: { year_level: number; name: string; program: { code: string } | null } | null;
-      subject: { code: string; name: string } | null;
-      faculty: { full_name: string } | null;
-    } | null;
-  }[];
+  const enrollmentsList = (enrollmentsRes.data ?? []) as unknown as EnrollmentListRow[];
   const totalAssignments = assignmentCount ?? assigns.length;
 
   const adminMetrics = [
@@ -742,114 +732,15 @@ export default async function AdminPage({
         {/* Tab 8: Enrollments */}
         {tab === 'enrollments' && (
           <div className="space-y-4">
-            <div className="card overflow-x-auto">
-              <h2 className="mb-3 text-sm font-semibold">Enrollments</h2>
-              <table className="table">
-                <thead>
-                  <tr className="border-b border-subtle">
-                    <th className="th">Student</th>
-                    <th className="th">Semester</th>
-                    <th className="th">Class</th>
-                    <th className="th">Faculty</th>
-                    <th className="th">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {enrollmentsList.length === 0 ? (
-                    <tr>
-                      <td className="td text-muted-foreground" colSpan={5}>
-                        No enrollments yet — enroll a student below.
-                      </td>
-                    </tr>
-                  ) : (
-                    enrollmentsList.map((e) => (
-                      <tr key={e.id} className="border-b border-subtle">
-                        <td className="td font-medium">
-                          {e.student?.full_name ?? '—'}{' '}
-                          {e.student?.student_no ? (
-                            <span className="text-xs text-muted-foreground">({e.student.student_no})</span>
-                          ) : null}
-                        </td>
-                        <td className="td">
-                          {e.section_subject?.semester?.academic_year} {e.section_subject?.semester?.term}
-                          {currentSem && e.section_subject?.semester_id !== currentSem.id && (
-                            <span className="ml-1.5 text-[11px] font-medium text-gold-text">
-                              (Not current)
-                            </span>
-                          )}
-                        </td>
-                        <td className="td">
-                          {e.section_subject?.subject?.code} ·{' '}
-                          {e.section_subject?.section?.program?.code
-                            ? `${e.section_subject.section.program.code} ${e.section_subject.section.year_level}-${e.section_subject.section.name}`
-                            : e.section_subject?.section?.name}
-                        </td>
-                        <td className="td">{e.section_subject?.faculty?.full_name ?? '—'}</td>
-                        <td className="td">
-                          <AdminDeleteButton table="enrollments" id={e.id} />
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <div className="card">
-              <h2 className="mb-3 text-sm font-semibold">Enroll student in subject</h2>
-              {students.length === 0 || assigns.length === 0 ? (
-                <p className="text-xs text-zinc-600">
-                  {students.length === 0
-                    ? 'No student accounts are registered yet.'
-                    : 'No class assignments exist yet. '}
-                  {assigns.length === 0 && (
-                    <Link href="/admin?tab=assignments" className="font-semibold text-primary hover:underline">
-                      Create a class assignment first.
-                    </Link>
-                  )}
-                </p>
-              ) : (
-                <AdminForm action={createEnrollment} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div>
-                    <label className="label" htmlFor="enr-student">Student</label>
-                    <SoftSelect
-                      id="enr-student"
-                      name="student_id"
-                      options={students.map((s) => ({
-                        value: s.id,
-                        label: `${s.full_name}${s.student_no ? ` (${s.student_no})` : ''}`,
-                      }))}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="label" htmlFor="enr-class">Class (semester · set · subject · faculty)</label>
-                    <SoftSelect
-                      id="enr-class"
-                      name="section_subject_id"
-                      defaultValue={assigns.find((a) => a.semester_id === currentSem?.id)?.id ?? ''}
-                      options={assigns.map((a) => {
-                        const secText = a.section?.program?.code
-                          ? `${a.section.program.code} ${a.section.year_level}-${a.section.name}`
-                          : (a.section?.name ?? '');
-                        return {
-                          value: a.id,
-                          label: `${a.semester?.academic_year ?? ''} ${a.semester?.term ?? ''}${
-                            a.semester_id === currentSem?.id ? ' (Current)' : ' (Not current)'
-                          } · ${secText} · ${a.subject?.code ?? ''} · ${a.faculty?.full_name ?? ''}`,
-                        };
-                      })}
-                      required
-                    />
-                  </div>
-                  <div className="flex items-end">
-                    <button type="submit" className="btn min-h-11">Enroll</button>
-                  </div>
-                </AdminForm>
-              )}
-              <p className="mt-4 text-xs text-muted-foreground">
-                {secs.length} sets · {assigns.length} classes · {students.length} registered students
-              </p>
-            </div>
+            <AdminEnrollPanel
+              enrollments={enrollmentsList}
+              students={students}
+              assigns={assigns}
+              semesters={sems}
+              currentSemesterId={currentSem?.id ?? null}
+              programs={(programs ?? []) as { id: string; code: string; name: string }[]}
+              sections={secs}
+            />
             <AdminCsvImportCard
               title="Bulk import enrollments (CSV)"
               description="Columns: student_id_or_name, section, subject_code, and optional semester (defaults to current semester)."

@@ -9,6 +9,7 @@ import { TactileRatingGroup } from '@/components/TactileRatingGroup';
 import { EvaluationProgressCapsule } from '@/components/EvaluationProgressCapsule';
 import { IconArrowRight, IconFloppyDisk, IconGraduationCap } from '@/components/icons';
 import type { SentimentResult } from '@/lib/sentiment';
+import type { SentimentTerm } from '@/lib/types';
 
 type Question = { id: string; text: string; category: string };
 
@@ -58,8 +59,9 @@ export default function EvalForm({
   const [draftSaved, setDraftSaved] = useState(draft != null);
   const [error, setError] = useState<string | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dictTermsRef = useRef<SentimentTerm[] | null | undefined>(undefined);
 
-  // client-side sentiment — lazy-loaded
+  // client-side sentiment — lazy-loaded with the live curated dictionary
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(async () => {
@@ -68,8 +70,18 @@ export default function EvalForm({
         return;
       }
       try {
-        const { classifyComment } = await import('@/lib/sentiment');
-        setSentiment(await classifyComment(comment));
+        const [{ classifyComment }, supabaseMod] = await Promise.all([
+          import('@/lib/sentiment'),
+          dictTermsRef.current === undefined ? import('@/lib/supabase/client') : Promise.resolve(null),
+        ]);
+        if (dictTermsRef.current === undefined && supabaseMod) {
+          const { data } = await supabaseMod
+            .createClient()
+            .from('sentiment_terms')
+            .select('id, language_id, term, polarity');
+          dictTermsRef.current = (data as SentimentTerm[] | null) ?? null;
+        }
+        setSentiment(await classifyComment(comment, dictTermsRef.current));
       } catch {
         setSentiment(null);
       }

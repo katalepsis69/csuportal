@@ -202,3 +202,22 @@ export async function assignUnassignedProgramSubjects(
 
   return { assigned: rows.length, error: null };
 }
+
+/**
+ * Expands deduplicated student IDs × class assignment IDs into unique
+ * `(student_id, section_subject_id)` rows for manual batch enrollment.
+ */
+export function expandEnrollmentPairs(
+  studentIds: string[],
+  classIds: string[],
+): { student_id: string; section_subject_id: string }[] {
+  const uniqueStudents = [...new Set(studentIds.map((id) => id.trim()).filter(Boolean))];
+  const uniqueClasses = [...new Set(classIds.map((id) => id.trim()).filter(Boolean))];
+  const rows: { student_id: string; section_subject_id: string }[] = [];
+  for (const student_id of uniqueStudents) {
+    for (const section_subject_id of uniqueClasses) {
+      rows.push({ student_id, section_subject_id });
+    }
+  }
+  return rows;
+}

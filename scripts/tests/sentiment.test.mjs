@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-const { classifyComment } = await import('../../src/lib/sentiment.ts');
+const { classifyComment, findMatchingWordIndexes, splitCommentSegments } = await import('../../src/lib/sentiment.ts');
 
 test('lexicon: obvious English', async () => {
   assert.equal((await classifyComment('The instructor was very helpful and clear'))?.label, 'positive');
@@ -45,4 +45,24 @@ test('lexicon: custom dictionary adds custom language words & phrases dynamicall
   assert.equal((await classifyComment('Mapia su turo nin', customDict))?.label, 'positive');
   assert.equal((await classifyComment('Marata su ugali', customDict))?.label, 'negative');
   assert.equal((await classifyComment('Sakto lang', customDict))?.label, 'neutral');
+});
+
+test('picker: picking a word selects every identical word or phrase in the whole comment', () => {
+  const segments = splitCommentSegments('potanginamo mataba potang ina mataba, matabang');
+  const wordIndexes = segments.map((s, i) => (s.isWord ? i : -1)).filter((i) => i >= 0);
+
+  const singleMatches = findMatchingWordIndexes(segments, wordIndexes, 'mataba');
+  assert.deepEqual(
+    singleMatches.map((i) => segments[i].normalized),
+    ['mataba', 'mataba'],
+  );
+  assert.equal(singleMatches.length, 2);
+
+  const phraseSegments = splitCommentSegments('potang ina lagi, potang ina talaga');
+  const phraseWordIndexes = phraseSegments.map((s, i) => (s.isWord ? i : -1)).filter((i) => i >= 0);
+  const phraseMatches = findMatchingWordIndexes(phraseSegments, phraseWordIndexes, 'potang ina');
+  assert.deepEqual(
+    phraseMatches.map((i) => phraseSegments[i].normalized),
+    ['potang', 'ina', 'potang', 'ina'],
+  );
 });

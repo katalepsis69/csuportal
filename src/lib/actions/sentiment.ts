@@ -2,7 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { requireRole } from '@/lib/auth';
-import { dropListCache } from '@/lib/cache';
+import { dropListCache, getSentimentDictionary } from '@/lib/cache';
+import { classifyComment } from '@/lib/sentiment';
 import { createClient } from '@/lib/supabase/server';
 import type { SentimentLabel } from '@/lib/types';
 
@@ -10,13 +11,70 @@ export type SentimentActionResult = { ok?: boolean; error?: string; message?: st
 
 const VALID_LABELS = new Set<SentimentLabel>(['positive', 'neutral', 'negative']);
 
+async function serviceClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  const { createClient: createAdmin } = await import('@supabase/supabase-js');
+  return createAdmin(url, key, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
+
 function refreshSentimentViews() {
   revalidatePath('/admin');
   revalidatePath('/dean');
   revalidatePath('/dean/history');
   revalidatePath('/faculty');
   revalidatePath('/reports');
+  revalidatePath('/student');
   dropListCache();
+}
+
+/**
+ * Re-scores unreviewed comments (`reviewed_at is null`) after a dictionary change
+ * so Setup and Dashboard views stay consistent without touching Dean-verified rows.
+ */
+async function rescoreUnreviewedComments() {
+  dropListCache();
+  const [adminDb, dictRes] = await Promise.all([serviceClient(), getSentimentDictionary()]);
+  if (!adminDb || !dictRes.data) return;
+
+  const { data: unreviewed } = await adminDb
+    .from('evaluation_comments')
+    .select('id, comment, sentiment_label, auto_label, sentiment_score')
+    .is('reviewed_at', null);
+
+  if (!unreviewed || unreviewed.length === 0) return;
+
+  const updates: { id: string; label: SentimentLabel; score: number }[] = [];
+  for (const row of unreviewed) {
+    const scored = await classifyComment(row.comment ?? '', dictRes.data);
+    const nextLabel: SentimentLabel = scored?.label ?? 'neutral';
+    const nextScore = scored?.score ?? 0;
+    if (
+      row.sentiment_label !== nextLabel ||
+      row.auto_label !== nextLabel ||
+      Number(row.sentiment_score ?? 0) !== nextScore
+    ) {
+      updates.push({ id: row.id, label: nextLabel, score: nextScore });
+    }
+  }
+
+  if (updates.length === 0) return;
+  await Promise.all(
+    updates.map((u) =>
+      adminDb
+        .from('evaluation_comments')
+        .update({
+          sentiment_label: u.label,
+          auto_label: u.label,
+          sentiment_score: u.score,
+        })
+        .eq('id', u.id)
+        .is('reviewed_at', null),
+    ),
+  );
 }
 
 function slugifyLanguage(name: string): string {
@@ -86,6 +144,7 @@ export async function saveSentimentTerm(input: {
   );
 
   const errMsg = error?.message ?? null;
+  if (!errMsg) await rescoreUnreviewedComments();
   await auditDeanAction(
     supabase,
     'sentiment_term_save',
@@ -126,6 +185,7 @@ export async function saveSentimentTermsBatch(
     .upsert(rows, { onConflict: 'language_id,term' });
 
   const errMsg = error?.message ?? null;
+  if (!errMsg) await rescoreUnreviewedComments();
   await auditDeanAction(
     supabase,
     'sentiment_terms_batch_save',
@@ -141,6 +201,7 @@ export async function deleteSentimentTerm(termId: string): Promise<SentimentActi
   const supabase = await createClient();
   const { error } = await supabase.from('sentiment_terms').delete().eq('id', termId);
   const errMsg = error?.message ?? null;
+  if (!errMsg) await rescoreUnreviewedComments();
   await auditDeanAction(supabase, 'sentiment_term_delete', { term_id: termId }, errMsg);
   return errMsg ? { error: errMsg } : { ok: true, message: 'Word removed.' };
 }

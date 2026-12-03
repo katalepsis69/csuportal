@@ -171,7 +171,7 @@ export function SentimentDictionaryCard({
               Multilingual Sentiment Dictionary
             </h2>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Organize words and phrases by language. Every new comment is scored using these active lists.
+              Organize words and phrases by language. New and unreviewed comments are scored using these active lists.
             </p>
           </div>
           <form onSubmit={handleAddLanguage} className="flex flex-wrap items-center gap-2">

@@ -177,3 +177,16 @@ test('signup, settings profile, and admin edit drawer wire student section and a
   assert.ok(usersTable.includes('name="year_level"'), 'EditAccountDrawer must allow editing year_level');
   assert.ok(usersTable.includes('name="student_no"'), 'EditAccountDrawer must allow editing student_no');
 });
+
+test('expandEnrollmentPairs deduplicates and builds student x class pairs for batch enrollment', async () => {
+  const { expandEnrollmentPairs } = await import('../../src/lib/program-assignments.ts');
+  const pairs = expandEnrollmentPairs(['s1', 's1', 's2', ' '], ['c1', 'c2', 'c1']);
+  assert.deepEqual(pairs, [
+    { student_id: 's1', section_subject_id: 'c1' },
+    { student_id: 's1', section_subject_id: 'c2' },
+    { student_id: 's2', section_subject_id: 'c1' },
+    { student_id: 's2', section_subject_id: 'c2' },
+  ]);
+  assert.deepEqual(expandEnrollmentPairs([], ['c1']), []);
+  assert.deepEqual(expandEnrollmentPairs(['s1'], []), []);
+});

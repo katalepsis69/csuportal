@@ -197,3 +197,34 @@ export function splitCommentSegments(text: string): CommentSegment[] {
   }
   return out;
 }
+
+/**
+ * Returns every word-segment index in `segments` matching `term` (single word or
+ * multi-word phrase) so picking one occurrence highlights every identical match.
+ */
+export function findMatchingWordIndexes(
+  segments: CommentSegment[],
+  wordIndexes: number[],
+  term: string,
+): number[] {
+  const words = term.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  if (words.length === 1) {
+    const target = words[0];
+    return wordIndexes.filter((idx) => segments[idx]?.normalized === target);
+  }
+  const matched = new Set<number>();
+  for (let i = 0; i <= wordIndexes.length - words.length; i++) {
+    let allMatch = true;
+    for (let j = 0; j < words.length; j++) {
+      if (segments[wordIndexes[i + j]]?.normalized !== words[j]) {
+        allMatch = false;
+        break;
+      }
+    }
+    if (allMatch) {
+      for (let j = 0; j < words.length; j++) matched.add(wordIndexes[i + j]);
+    }
+  }
+  return [...matched];
+}

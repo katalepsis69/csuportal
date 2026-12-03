@@ -43,6 +43,7 @@ export function FacultyInspectorDrawer({
   const [dossier, setDossier] = useState<{ key: string; detail: FacultyDetail } | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [labelOverrides, setLabelOverrides] = useState<Record<string, SentimentLabel>>({});
+  const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -58,12 +59,16 @@ export function FacultyInspectorDrawer({
     if (!faculty || !semesterId) return;
     let alive = true;
     getFacultyDetail(semesterId, faculty.id)
-      .then((detail) => alive && setDossier({ key: `${semesterId}:${faculty.id}`, detail }))
+      .then((detail) => {
+        if (!alive) return;
+        setDossier({ key: `${semesterId}:${faculty.id}`, detail });
+        setLabelOverrides({});
+      })
       .catch(() => alive && setFailedKey(`${semesterId}:${faculty.id}`));
     return () => {
       alive = false;
     };
-  }, [faculty, semesterId]);
+  }, [faculty, semesterId, refreshTick]);
 
   if (!faculty) return null;
 
@@ -222,6 +227,7 @@ export function FacultyInspectorDrawer({
                       onReviewed={(id, newLabel) =>
                         setLabelOverrides((prev) => ({ ...prev, [id]: newLabel }))
                       }
+                      onTermAdded={() => setRefreshTick((t) => t + 1)}
                     />
                   ))}
                   {comments.length === 0 && (

@@ -10,6 +10,7 @@ import {
   enrollSectionStudentsForSemester,
   enrollSectionStudentsInClass,
   enrollStudentInSectionClasses,
+  expandEnrollmentPairs,
 } from '@/lib/program-assignments';
 
 export type AdminActionResult = { ok?: boolean; error?: string; message?: string };
@@ -320,11 +321,37 @@ export async function updateAssignment(_prev: AdminActionResult, fd: FormDataLik
 
 export async function createEnrollment(_prev: AdminActionResult, fd: FormDataLike) {
   const supabase = await adminClient();
-  return run(supabase, 'create_enrollment', { student_id: str(fd, 'student_id') }, () =>
-    supabase.from('enrollments').insert({
-      student_id: str(fd, 'student_id'),
-      section_subject_id: str(fd, 'section_subject_id'),
-    }));
+  const rawStudents = fd.getAll('student_ids').map((v) => String(v).trim()).filter(Boolean);
+  const rawClasses = fd.getAll('section_subject_ids').map((v) => String(v).trim()).filter(Boolean);
+  const studentIds = rawStudents.length > 0 ? rawStudents : [str(fd, 'student_id')].filter(Boolean);
+  const classIds = rawClasses.length > 0 ? rawClasses : [str(fd, 'section_subject_id')].filter(Boolean);
+  const rows = expandEnrollmentPairs(studentIds, classIds);
+
+  return run(
+    supabase,
+    'create_enrollment',
+    {
+      student_count: new Set(rows.map((r) => r.student_id)).size,
+      class_count: new Set(rows.map((r) => r.section_subject_id)).size,
+    },
+    async () => {
+      if (rows.length === 0) {
+        return { error: { message: 'Select at least one student and one class.' } };
+      }
+      const { data, error } = await supabase
+        .from('enrollments')
+        .upsert(rows, { onConflict: 'student_id,section_subject_id', ignoreDuplicates: true })
+        .select('id');
+      if (error) return { error };
+      const added = data?.length ?? 0;
+      const skipped = rows.length - added;
+      const message =
+        added === 0
+          ? 'Selected students are already enrolled in those classes.'
+          : `Enrolled ${added} class assignment${added === 1 ? '' : 's'}${skipped > 0 ? ` (${skipped} already enrolled)` : ''}.`;
+      return { error: null, message };
+    },
+  );
 }
 
 // ── delete (allowlisted tables only) ─────────────────────────
